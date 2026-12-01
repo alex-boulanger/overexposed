@@ -130,7 +130,7 @@ def run(input_path: Path, output_path: Path, cfg: Config, console: Console | Non
                 ctx = FrameCtx(
                     idx=idx, t=idx / p.fps, fps=p.fps, n_frames=p.n_frames, out_size=p.out_size,
                     scale=p.out_size[0] / p.analysis_size[0], density=cfg.density,
-                    hallucination=cfg.hallucination, rng=rng,
+                    hallucination=cfg.hallucination, rng=rng, results=results,
                 )
                 timings: dict[str, float] = {}
                 errors: dict[str, str] = {}

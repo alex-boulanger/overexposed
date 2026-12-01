@@ -21,6 +21,9 @@ from pivision.render.palette import SCHEMES, Scheme
 # COCO-17 skeleton
 SKELETON = [(15, 13), (13, 11), (16, 14), (14, 12), (11, 12), (5, 11), (6, 12), (5, 6), (5, 7), (6, 8),
             (7, 9), (8, 10), (1, 2), (0, 1), (0, 2), (1, 3), (2, 4), (3, 5), (4, 6)]
+JOINTS = ("nose", "l_eye", "r_eye", "l_ear", "r_ear", "l_shoulder", "r_shoulder", "l_elbow", "r_elbow",
+          "l_wrist", "r_wrist", "l_hip", "r_hip", "l_knee", "r_knee", "l_ankle", "r_ankle")
+FACE_LANDMARKS = ("r_eye", "l_eye", "nose", "r_mouth", "l_mouth")
 
 
 @dataclass
@@ -42,6 +45,9 @@ class Renderer:
         self.trails: dict[int, deque] = defaultdict(lambda: deque(maxlen=40))
         self.last_seen: dict[int, int] = {}
         self.log: deque[tuple[str, tuple[int, int, int]]] = deque(maxlen=64)
+        self.seen_labels: set[str] = set()
+        self.scene: str | None = None
+        self.n_faces = 0
 
     # sizes
     def fs(self, k: float = 1.0) -> float:
@@ -101,12 +107,16 @@ class Renderer:
         self._orb(img, get("orb"), ctx)
         self._corners(img, get("corners"), ctx)
         self._flow_arrows(img, get("flow"), ctx)
+        self._yoloe(img, get("yoloe"), ctx)
         self._boxes(img, get("yolo"), ctx)
+        self._box_labels(img, get("cls"), ctx)
+        self._faces(img, get("faces"), ctx)
         self._skeletons(img, get("pose"), ctx)
 
         self._stats_panel(img, results, ctx, timings)
         self._palette(img, get("palette"))
         self._histogram(img, get("stats"))
+        self._recognition_panel(img, get("clip"), get("cls"))
         if minimap is not None:
             self._minimap(img, minimap)
         self._ticker(img, ctx)
@@ -146,13 +156,14 @@ class Renderer:
                     cv2.rectangle(img, (x - 2, y - 2), (x + 2, y + 2), self.pal.warn, -1)
 
     def _orb(self, img: np.ndarray, obs: list[Obs], ctx: FrameCtx) -> None:
+        """Frame-to-frame matches: segment from previous to current position, coloured by direction."""
+        t = self.px(2)
         for o in obs:
-            for x, y, size, angle, _ in o.points:
-                r = max(2, int(size / 2))
-                c = self.pal.hue(angle / 360)
-                cv2.circle(img, (int(x), int(y)), r, c, 1, cv2.LINE_AA)
-                a = np.deg2rad(angle)
-                cv2.line(img, (int(x), int(y)), (int(x + r * np.cos(a)), int(y + r * np.sin(a))), c, 1, cv2.LINE_AA)
+            for x0, y0, x1, y1, _ in o.data.get("matches", ()):
+                c = self.pal.hue(np.arctan2(y1 - y0, x1 - x0) / (2 * np.pi))
+                p0, p1 = (int(x0), int(y0)), (int(x1), int(y1))
+                cv2.line(img, p0, p1, c, 1, cv2.LINE_AA)
+                cv2.rectangle(img, (p1[0] - t, p1[1] - t), (p1[0] + t, p1[1] + t), c, -1)
 
     def _corners(self, img: np.ndarray, obs: list[Obs], ctx: FrameCtx) -> None:
         every = max(1, int(12 / max(ctx.density, 0.1)))
@@ -172,7 +183,6 @@ class Renderer:
                     dx, dy = f[min(fh - 1, int(y / k)), min(fw - 1, int(x / k))] * k
                     mag = float(np.hypot(dx, dy))
                     if mag < 0.6 * self.u:
-                        cv2.circle(img, (x, y), 1, self.pal.dim, -1)
                         continue
                     gain = 3.0
                     c = self.pal.hue(np.arctan2(dy, dx) / (2 * np.pi))
@@ -214,12 +224,45 @@ class Renderer:
             for a, b in SKELETON:
                 if k[a, 2] > kconf and k[b, 2] > kconf:
                     cv2.line(img, (int(k[a, 0]), int(k[a, 1])), (int(k[b, 0]), int(k[b, 1])), self.pal.accent, self.px(3), cv2.LINE_AA)
+            r = self.px(4)
             for i, (x, y, cf) in enumerate(k):
                 if cf > kconf:
-                    cv2.circle(img, (int(x), int(y)), self.px(5), self.pal.fg, -1, cv2.LINE_AA)
-                    cv2.circle(img, (int(x), int(y)), self.px(9), self.pal.accent, 1, cv2.LINE_AA)
-                    if ctx.density >= 1.2:
-                        draw.text(img, f"k{i}:{cf:.2f}", (int(x) + self.px(10), int(y)), self.pal.fg, self.fs(0.7))
+                    x, y = int(x), int(y)
+                    cv2.rectangle(img, (x - r, y - r), (x + r, y + r), self.pal.fg, -1)
+                    if ctx.density >= 1.0:
+                        draw.text(img, f"{JOINTS[i]} {cf:.2f}", (x + self.px(8), y + self.px(4)), self.pal.fg, self.fs(0.7))
+
+    def _yoloe(self, img: np.ndarray, obs: list[Obs], ctx: FrameCtx) -> None:
+        """Open-vocabulary boxes: hairline rectangle + tag."""
+        for o in obs:
+            x1, y1, x2, y2 = map(int, o.box)
+            c = self.pal.label(o.label)
+            cv2.rectangle(img, (x1, y1), (x2, y2), c, 1)
+            draw.text(img, f"{o.label} {o.conf:.2f}", (x1 + self.px(3), y2 - self.px(5)), c, self.fs(0.85), bg=self.pal.bg)
+
+    def _box_labels(self, img: np.ndarray, obs: list[Obs], ctx: FrameCtx) -> None:
+        """Classifier top-k stacked under each box it looked at."""
+        lh = self.px(16)
+        for o in obs:
+            if o.box is None:
+                continue
+            x1, _, _, y2 = o.box
+            c = self.pal.label(o.data["of"])
+            draw.text(img, f"CLS({o.data['of']})", (int(x1), int(y2) + lh), c, self.fs(0.75), bg=self.pal.bg)
+            for i, (name, p) in enumerate(o.data["top"]):
+                draw.text(img, f"{p:.3f} {name}", (int(x1), int(y2) + lh * (i + 2)), self.pal.fg, self.fs(0.75), bg=self.pal.bg)
+
+    def _faces(self, img: np.ndarray, obs: list[Obs], ctx: FrameCtx) -> None:
+        r = self.px(2)
+        for o in obs:
+            x1, y1, x2, y2 = o.box
+            draw.bracket(img, x1, y1, x2, y2, self.pal.warn, self.px(2), frac=0.3)
+            draw.text(img, f"FACE {o.conf:.3f}", (int(x1), int(y1) - self.px(5)), (0, 0, 0), self.fs(0.85), bg=self.pal.warn)
+            for name, (x, y) in zip(FACE_LANDMARKS, o.points):
+                x, y = int(x), int(y)
+                cv2.rectangle(img, (x - r, y - r), (x + r, y + r), self.pal.warn, -1)
+                if ctx.density >= 1.2:
+                    draw.text(img, name, (x + self.px(5), y), self.pal.warn, self.fs(0.6))
 
     # ── chrome / panels ────────────────────────────────────────────────
     def _stats_panel(self, img: np.ndarray, results: dict[str, list[Obs]], ctx: FrameCtx, timings: dict[str, float]) -> None:
@@ -236,6 +279,13 @@ class Renderer:
             ("PERSONS", str(sum(o.label == "person" for o in objs))),
             ("FEATURES", str(nfeat)),
         ]
+        if "yoloe" in results:
+            rows.append(("TAGGED", str(len(results["yoloe"]))))
+        if "faces" in results:
+            rows.append(("FACES", str(len(results["faces"]))))
+        orb = results.get("orb")
+        if orb:
+            rows.append(("ORB.MATCH", f"{len(orb[0].data.get('matches', ()))}/{len(orb[0].points)}"))
         if st:
             rows += [("LUMA", f"{st['luma']:.4f}"), ("CONTRAST", f"{st['contrast']:.4f}"),
                      ("ENTROPY", f"{st['entropy']:.3f} bit"), ("SHARPNESS", f"{st['sharpness']:.1f}"),
@@ -277,6 +327,30 @@ class Renderer:
                 cv2.polylines(img, [pts], False, col, 1, cv2.LINE_AA)
             draw.text(img, "HIST.BGR", (x0, y0 - h - self.px(6)), self.pal.dim, self.fs(0.8))
 
+    def _recognition_panel(self, img: np.ndarray, clip: list[Obs], cls: list[Obs]) -> None:
+        """CLIP scene tags over the whole vocabulary + whole-frame ImageNet top-k, with score bars."""
+        sections = []
+        for o in clip:
+            sections.append((f"CLIP / {o.data['vocab']} TAGS", [(t, p) for t, p, _ in o.data["top"]]))
+        for o in cls:
+            if o.box is None:
+                sections.append(("CLS.FRAME / IMAGENET-1K", o.data["top"]))
+        if not sections:
+            return
+        lh, w = self.px(18), self.px(300)
+        x, y = self.w - self.px(36) - w, self.px(700)
+        rows = sum(len(r) + 1 for _, r in sections)
+        draw.panel(img, x - self.px(8), y - self.px(18), w + self.px(16), lh * rows + self.px(14), self.pal.bg)
+        for title, top in sections:
+            draw.text(img, title, (x, y), self.pal.dim, self.fs(0.8))
+            y += lh
+            peak = max(p for _, p in top) or 1.0
+            for name, p in top:
+                bw = int(self.px(90) * p / peak)
+                cv2.rectangle(img, (x, y - self.px(10)), (x + bw, y - self.px(2)), self.pal.label(name), -1)
+                draw.text(img, f"{p:.4f} {name}"[:34], (x + self.px(96), y), self.pal.fg, self.fs(0.8))
+                y += lh
+
     def _minimap(self, img: np.ndarray, mm: Minimap) -> None:
         sw, sh = mm.src_size
         w = self.px(240)
@@ -295,6 +369,18 @@ class Renderer:
         for o in results.get("yolo", []):
             if o.track_id is not None and o.track_id not in self.last_seen:
                 self.log.append((f"[{tc}] +TRACK #{o.track_id:04d} {o.label} conf={o.conf:.3f}", self.pal.label(o.label)))
+        for o in results.get("yoloe", []):
+            if o.label not in self.seen_labels:
+                self.seen_labels.add(o.label)
+                self.log.append((f"[{tc}] +LABEL {o.label} conf={o.conf:.3f}", self.pal.label(o.label)))
+        for o in results.get("clip", []):
+            if o.label != self.scene:
+                self.scene = o.label
+                self.log.append((f"[{tc}] SCENE -> {o.label} p={o.conf:.4f}", self.pal.label(o.label)))
+        n_faces = len(results.get("faces", []))
+        if n_faces != self.n_faces:
+            self.log.append((f"[{tc}] FACES {self.n_faces} -> {n_faces}", self.pal.warn))
+            self.n_faces = n_faces
         if ctx.idx % max(1, int(ctx.fps / 2)) == 0:
             n = len(results.get("yolo", []))
             flow = results.get("flow")

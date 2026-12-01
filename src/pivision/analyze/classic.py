@@ -48,7 +48,7 @@ class Edges(Analyzer):
 
 class Corners(Analyzer):
     name = "corners"
-    defaults = {"max": 180}
+    defaults = {"max": 100}
 
     def __call__(self, img: np.ndarray, ctx: FrameCtx) -> list[Obs]:
         n = max(1, int(self.opts["max"] * ctx.density))
@@ -59,21 +59,32 @@ class Corners(Analyzer):
 
 
 class Orb(Analyzer):
+    """ORB keypoints matched against the previous frame: real frame-to-frame displacement vectors."""
+
     name = "orb"
-    defaults = {"max": 250}
+    defaults = {"max": 150, "max_dist": 48}
 
     def __init__(self, opts: dict[str, Any]) -> None:
         super().__init__(opts)
         self.orb = cv2.ORB_create(nfeatures=self.opts["max"])
+        self.matcher = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True)
+        self.prev: tuple[np.ndarray, np.ndarray] | None = None  # (points, descriptors)
 
     def __call__(self, img: np.ndarray, ctx: FrameCtx) -> list[Obs]:
         self.orb.setMaxFeatures(max(1, int(self.opts["max"] * ctx.density)))
-        kps = self.orb.detect(_gray(img), None)
+        kps, desc = self.orb.detectAndCompute(_gray(img), None)
         if not kps:
+            self.prev = None
             return []
         s = ctx.scale
         pts = np.array([(k.pt[0] * s, k.pt[1] * s, k.size * s, k.angle, k.response) for k in kps], np.float32)
-        return [Obs("keypoints", label="orb", points=pts)]
+        matches = np.zeros((0, 5), np.float32)  # x0, y0 → x1, y1, hamming
+        if self.prev is not None and desc is not None and self.prev[1] is not None:
+            ms = [m for m in self.matcher.match(self.prev[1], desc) if m.distance <= self.opts["max_dist"]]
+            if ms:
+                matches = np.array([(*self.prev[0][m.queryIdx, :2], *pts[m.trainIdx, :2], m.distance) for m in ms], np.float32)
+        self.prev = (pts, desc)
+        return [Obs("keypoints", label="orb", points=pts, data={"matches": matches})]
 
 
 class Lines(Analyzer):

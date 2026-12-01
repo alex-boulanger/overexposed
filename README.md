@@ -22,7 +22,7 @@ uv run pytest                  # tests
 | `-d N` | density, how much is drawn (0–3) | 1.0 |
 | `-H N` | hallucination, 0 sane → 1 detect everything | 0.0 |
 | `--palette NAME` | `debug`, `terminal`, `corporate`, `error` | `debug` |
-| `--only a,b` / `--off a,b` | modules: `yolo pose flow edges corners orb lines palette stats` | all |
+| `--only a,b` / `--off a,b` | modules: `yolo yoloe pose faces cls clip flow edges corners orb lines palette stats` | all |
 | `--glitch a,b\|none` | steps: `genloss datamosh bytes chroma audio` | all |
 | `-i N` | glitch intensity (0–1) | 0.5 |
 | `-t N` | light glitch over image + HUD, relative to `-i` (0 = clean HUD) | 0.25 |
