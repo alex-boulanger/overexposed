@@ -47,6 +47,7 @@ def run(
     name: Annotated[Optional[str], typer.Argument(help="Video in input/ (or a path). Omit to process all of input/.")] = None,
     preset: Annotated[str, typer.Option("-p", "--preset", help="Preset name or YAML path.")] = "default",
     format: Annotated[Optional[Format], typer.Option("--format", help="reel (9:16) or post (4:5).")] = None,
+    ratio: Annotated[Optional[str], typer.Option("-r", "--ratio", help="Any W:H, e.g. 1:1, 16:9 (overrides --format).")] = None,
     reframe: Annotated[Optional[ReframeMode], typer.Option("--reframe", help="crop or blurfill.")] = None,
     fps: Annotated[Optional[float], typer.Option("--fps", help="Output fps (max 30).")] = None,
     trim: Annotated[Optional[bool], typer.Option("--trim", help="Cut inputs longer than 30s.")] = None,
@@ -61,13 +62,19 @@ def run(
     glitch: Annotated[Optional[str], typer.Option("--glitch", help="Comma list of glitch steps, or 'none'.")] = None,
     intensity: Annotated[Optional[float], typer.Option("-i", "--intensity", help="Glitch strength (0-1).")] = None,
     top_glitch: Annotated[Optional[float], typer.Option("-t", "--top-glitch", help="Light glitch over image+HUD, relative (0-1).")] = None,
+    feedback: Annotated[Optional[float], typer.Option("-f", "--feedback", help="Previous frame fed back into the image (0-0.95).")] = None,
+    feedback_mode: Annotated[Optional[str], typer.Option("--feedback-mode", help="zoom, rotate, flow, none.")] = None,
+    echo: Annotated[Optional[float], typer.Option("-e", "--echo", help="Previous frame mixed into what detectors see (0-0.9).")] = None,
+    generations: Annotated[Optional[int], typer.Option("-g", "--generations", help="Re-process the glitched output N times (1-8).")] = None,
+    anchor: Annotated[Optional[float], typer.Option("-a", "--anchor", help="Source share always mixed back in (0.05-1).")] = None,
 ) -> None:
     """Process video(s) from input/ into output/."""
     try:
         cfg = load_config(
-            preset, format=format, reframe=reframe, fps=fps, trim=trim, draft=draft, seed=seed,
+            preset, format=format, ratio=ratio, reframe=reframe, fps=fps, trim=trim, draft=draft, seed=seed,
             keep_intermediates=keep, density=density, hallucination=hallucination, palette=palette,
             only=_csv(only), off=_csv(off), intensity=intensity, top_glitch=top_glitch,
+            feedback=feedback, feedback_mode=feedback_mode, echo=echo, generations=generations, anchor=anchor,
             glitch=None if glitch is None else ([] if glitch == "none" else _csv(glitch)),
         )
         inputs = _resolve_inputs(name)

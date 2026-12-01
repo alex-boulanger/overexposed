@@ -1,4 +1,4 @@
-"""Force any source into a vertical Instagram canvas (reel 9:16 or post 4:5)."""
+"""Force any source into a fixed canvas: Instagram reel 9:16 / post 4:5, or any W:H ratio."""
 
 from __future__ import annotations
 
@@ -24,8 +24,28 @@ class ReframeMode(str, Enum):
     blurfill = "blurfill"  # whole source on top of a blurred, zoomed copy of itself
 
 
-def output_size(fmt: Format, scale: float = 1.0) -> tuple[int, int]:
-    w, h = FORMAT_SIZE[fmt]
+SHORT_SIDE = 1080
+MAX_RATIO = 4.0
+
+
+def parse_ratio(s: str) -> tuple[int, int]:
+    """'16:9' → (16, 9)."""
+    try:
+        w, h = (int(v) for v in s.replace("x", ":").replace("/", ":").split(":"))
+    except ValueError:
+        raise ValueError(f"ratio must look like W:H (e.g. 9:16, 1:1), got '{s}'") from None
+    if w <= 0 or h <= 0 or max(w / h, h / w) > MAX_RATIO:
+        raise ValueError(f"ratio {s} out of range (between 1:{MAX_RATIO:.0f} and {MAX_RATIO:.0f}:1)")
+    return w, h
+
+
+def output_size(fmt: Format, scale: float = 1.0, ratio: str | None = None) -> tuple[int, int]:
+    """Preset format, or `ratio` with a 1080 px short side."""
+    if ratio:
+        rw, rh = parse_ratio(ratio)
+        w, h = (SHORT_SIDE, SHORT_SIDE * rh / rw) if rw <= rh else (SHORT_SIDE * rw / rh, SHORT_SIDE)
+    else:
+        w, h = FORMAT_SIZE[fmt]
     return int(w * scale) // 2 * 2, int(h * scale) // 2 * 2  # yuv420p needs even dims
 
 

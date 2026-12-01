@@ -48,6 +48,8 @@ class FrameCtx:
     density: float
     hallucination: float
     rng: np.random.Generator
+    generation: int = 0
+    generations: int = 1
     results: dict[str, list[Obs]] = field(default_factory=dict)  # this frame's results so far (earlier modules)
 
 

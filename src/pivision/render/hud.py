@@ -40,7 +40,7 @@ def timecode(t: float) -> str:
 class Renderer:
     def __init__(self, out_size: tuple[int, int], scheme: str = "debug") -> None:
         self.w, self.h = out_size
-        self.u = self.w / 1080  # ui scale
+        self.u = min(self.w, self.h) / 1080  # ui scale: short side
         self.pal: Scheme = SCHEMES[scheme]
         self.trails: dict[int, deque] = defaultdict(lambda: deque(maxlen=40))
         self.last_seen: dict[int, int] = {}
@@ -293,6 +293,8 @@ class Renderer:
         if fl:
             rows += [("FLOW.MEAN", f"{fl['mean_px']:.3f}px"), ("FLOW.MAX", f"{fl['max_px']:.2f}px")]
         rows += [("DENSITY", f"{ctx.density:.2f}"), ("HALLUC", f"{ctx.hallucination:.2f}")]
+        if ctx.generations > 1:
+            rows.append(("GENERATION", f"{ctx.generation + 1}/{ctx.generations}"))
         rows += [(f"t.{k}", f"{v:6.1f}ms") for k, v in timings.items()]
 
         lh = self.px(19)
@@ -366,6 +368,8 @@ class Renderer:
     # ── event log ──────────────────────────────────────────────────────
     def _events(self, results: dict[str, list[Obs]], ctx: FrameCtx, errors: dict[str, str]) -> None:
         tc = timecode(ctx.t)
+        if ctx.idx == 0 and ctx.generation > 0:
+            self.log.append((f"[{tc}] GENERATION {ctx.generation + 1}/{ctx.generations} input=generation {ctx.generation}", self.pal.warn))
         for o in results.get("yolo", []):
             if o.track_id is not None and o.track_id not in self.last_seen:
                 self.log.append((f"[{tc}] +TRACK #{o.track_id:04d} {o.label} conf={o.conf:.3f}", self.pal.label(o.label)))

@@ -1,4 +1,4 @@
-"""End-to-end run: ingest → reframe → analyze → render → glitch → encode. (feedback: M3)"""
+"""End-to-end run: ingest → reframe → (anchor, feedback) → analyze (echo) → render → glitch → encode, × generations."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ import numpy as np
 from rich.console import Console
 from rich.progress import BarColumn, MofNCompleteColumn, Progress, TextColumn, TimeRemainingColumn
 
-from pivision import __version__, analyze, glitch
+from pivision import __version__, analyze, feedback, glitch
 from pivision.analyze import FrameCtx, Obs
 from pivision.config import MAX_DURATION, Config
 from pivision.ffmpeg import (
@@ -29,7 +29,7 @@ from pivision.ffmpeg import (
     require_ffmpeg,
 )
 from pivision.reframe import Reframer, output_size
-from pivision.render.hud import Minimap, Renderer
+from pivision.render.hud import Minimap, Renderer, composite
 
 DRAFT_FPS = 12.0
 DRAFT_SCALE = 0.5
@@ -55,7 +55,7 @@ def plan(info: VideoInfo, cfg: Config) -> Plan:
     fps = cfg.fps or min(info.fps, 30.0)
     if cfg.draft:
         fps = min(fps, DRAFT_FPS)
-    ow, oh = output_size(cfg.format, DRAFT_SCALE if cfg.draft else 1.0)
+    ow, oh = output_size(cfg.format, DRAFT_SCALE if cfg.draft else 1.0, cfg.ratio)
     k = min(1.0, cfg.analysis_size / max(ow, oh))
     return Plan(duration=duration, fps=fps, out_size=(ow, oh),
                 analysis_size=(round(ow * k), round(oh * k)), n_frames=round(duration * fps))
@@ -72,8 +72,33 @@ def _focus(objs: list[Obs]) -> tuple[float, float] | None:
 
 
 def run(input_path: Path, output_path: Path, cfg: Config, console: Console | None = None) -> Path:
+    """Generation 0 processes the input; each next one processes the previous glitched output."""
     console = console or Console()
     require_ffmpeg()
+    with console.status("loading models"):
+        analyzers = analyze.build(cfg.modules)
+    console.print(f"[dim]modules[/] {' '.join(a.name for a in analyzers) or '-'}")
+    if cfg.generations == 1:
+        return _run(input_path, output_path, cfg, console, analyzers)
+    with ExitStack() as stack:
+        if cfg.keep_intermediates:
+            gdir = Path("runs") / (time.strftime("%Y%m%d-%H%M%S") + "-generations")
+            gdir.mkdir(parents=True, exist_ok=True)
+        else:
+            gdir = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="pivision-gen-")))
+        anchor = gdir / "anchor.mkv"  # generation 0's reframed clean source
+        cur = input_path
+        for g in range(cfg.generations):
+            console.print(f"[bold]generation {g + 1}/{cfg.generations}[/]")
+            out = output_path if g == cfg.generations - 1 else gdir / f"gen{g + 1}.mp4"
+            _run(cur, out, cfg.model_copy(update={"seed": cfg.seed + g}), console, analyzers,
+                 generation=g, anchor=anchor)
+            cur = out
+    return output_path
+
+
+def _run(input_path: Path, output_path: Path, cfg: Config, console: Console, analyzers: list[analyze.Analyzer],
+         generation: int = 0, anchor: Path | None = None) -> Path:
     info = probe(input_path)
     p = plan(info, cfg)
     console.print(
@@ -82,16 +107,13 @@ def run(input_path: Path, output_path: Path, cfg: Config, console: Console | Non
         f"[dim]→ out[/] {p.out_size[0]}x{p.out_size[1]} {p.fps:.2f}fps {p.duration:.2f}s"
     )
 
-    with console.status("loading models"):
-        analyzers = analyze.build(cfg.modules)
-    console.print(f"[dim]modules[/] {' '.join(a.name for a in analyzers) or '-'}")
     renderer = Renderer(p.out_size, cfg.palette)
     render_seed, glitch_seed = np.random.SeedSequence(cfg.seed).spawn(2)
     rng = np.random.default_rng(render_seed)
 
     with ExitStack() as stack:
         if cfg.keep_intermediates:
-            work = Path("runs") / time.strftime("%Y%m%d-%H%M%S")
+            work = Path("runs") / (time.strftime("%Y%m%d-%H%M%S") + (f"-g{generation + 1}" if cfg.generations > 1 else ""))
             work.mkdir(parents=True, exist_ok=True)
         else:
             work = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="pivision-")))
@@ -100,6 +122,15 @@ def run(input_path: Path, output_path: Path, cfg: Config, console: Console | Non
         audio = extract_audio(input_path, work / "audio.wav", duration=p.duration) if info.has_audio else None
         reframer = Reframer((info.width, info.height), p.out_size, mode=cfg.reframe)
         frames = read_frames(input_path, width=info.width, height=info.height, fps=p.fps, duration=p.duration)
+        w, h = p.out_size
+        # anchor: generation 0 records its reframed source, later generations mix it back in
+        anchor_in = anchor_out = None
+        if anchor is not None and generation == 0:
+            anchor_out = stack.enter_context(VideoWriter(anchor, width=w, height=h, fps=p.fps, codec_args=glitch.HUD_LOSSLESS))
+        elif anchor is not None:
+            anchor_in = read_frames(anchor, width=w, height=h, fps=p.fps, duration=p.duration + 1)
+        fb = min(cfg.feedback, 1 - cfg.anchor)  # the source share never drops under the anchor
+        prev: np.ndarray | None = None  # previous flat composite (image + HUD)
         thumb_w = 320
         thumb_size = (thumb_w, max(1, round(thumb_w * info.height / info.width)))
 
@@ -117,7 +148,6 @@ def run(input_path: Path, output_path: Path, cfg: Config, console: Console | Non
         signals = glitch.Signals()
         seen_tracks: set[int] = set()
         render_path, hud_path = work / "render.mp4", work / "hud.mkv"
-        w, h = p.out_size
 
         # base: near-lossless, glitched afterwards. hud: lossless [premultiplied color | alpha], laid on top.
         with (
@@ -126,11 +156,19 @@ def run(input_path: Path, output_path: Path, cfg: Config, console: Console | Non
         ):
             for idx, src in enumerate(frames):
                 out = reframer(src, focus=focus)
-                small = cv2.resize(out, p.analysis_size, interpolation=cv2.INTER_AREA)
+                if anchor_out is not None:
+                    anchor_out.write(out)
+                elif anchor_in is not None and (a_frame := next(anchor_in, None)) is not None:
+                    out = feedback.mix(out, a_frame, cfg.anchor)
+                if prev is not None:
+                    out = feedback.mix(out, feedback.transform(prev, cfg.feedback_mode, results.get("flow")), fb)
+                seen = feedback.mix(out, prev, cfg.echo) if prev is not None else out
+                small = cv2.resize(seen, p.analysis_size, interpolation=cv2.INTER_AREA)
                 ctx = FrameCtx(
                     idx=idx, t=idx / p.fps, fps=p.fps, n_frames=p.n_frames, out_size=p.out_size,
                     scale=p.out_size[0] / p.analysis_size[0], density=cfg.density,
                     hallucination=cfg.hallucination, rng=rng, results=results,
+                    generation=generation, generations=cfg.generations,
                 )
                 timings: dict[str, float] = {}
                 errors: dict[str, str] = {}
@@ -151,7 +189,10 @@ def run(input_path: Path, output_path: Path, cfg: Config, console: Console | Non
                 minimap = Minimap(cv2.resize(src, thumb_size, interpolation=cv2.INTER_AREA),
                                   (info.width, info.height), reframer.last_crop)
                 color, alpha = renderer.hud(results, ctx, timings, errors, minimap)
-                writer.write(renderer.base(out, results, ctx))
+                base = renderer.base(out, results, ctx)
+                writer.write(base)
+                if fb > 0 or cfg.echo > 0:
+                    prev = composite(base, color, alpha)
                 hud_writer.write(np.hstack([color, cv2.merge([alpha] * 3)]))
 
                 tracks = {o.track_id for o in results.get("yolo", []) if o.track_id is not None}
@@ -171,6 +212,10 @@ def run(input_path: Path, output_path: Path, cfg: Config, console: Console | Non
                 written += 1
                 progress.advance(task)
 
+        if anchor_out is not None:
+            anchor_out.close()
+        if anchor_in is not None:
+            anchor_in.close()
         if written == 0:
             raise PivisionError("decoded 0 frames")
 

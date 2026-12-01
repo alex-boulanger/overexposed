@@ -72,8 +72,9 @@ def test_broken_module_does_not_crash(tmp_path, monkeypatch):
 
 def test_full_stack_with_yolo(tmp_path):
     src = make_video(tmp_path / "in.mp4", seconds=1, size="640x360")
-    info = probe(pipeline.run(src, tmp_path / "out.mp4", load_config("maximal", draft=True)))
-    assert (info.width, info.height) == (540, 960)
+    cfg = load_config("maximal", draft=True)
+    info = probe(pipeline.run(src, tmp_path / "out.mp4", cfg))
+    assert (info.width, info.height) == pipeline.plan(probe(src), cfg).out_size
 
 
 def test_semantic_analyzers_on_frame():

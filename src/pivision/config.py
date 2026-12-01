@@ -16,7 +16,8 @@ MAX_DURATION = 30.0
 
 
 class Config(BaseModel, extra="forbid"):
-    format: Format = Format.reel
+    format: Format = Format.post
+    ratio: str | None = None  # "W:H", overrides format (short side 1080 px)
     reframe: ReframeMode = ReframeMode.crop
     fps: float | None = Field(None, gt=0, le=30, description="None = source fps capped at 30")
     trim: bool = False  # truncate inputs longer than 30s instead of rejecting
@@ -32,6 +33,20 @@ class Config(BaseModel, extra="forbid"):
     glitch: list[str] = ["genloss", "datamosh", "bytes", "chroma", "audio"]
     intensity: float = Field(0.5, ge=0, le=1, description="glitch strength")
     top_glitch: float = Field(0.25, ge=0, le=1, description="light glitch over image+HUD, relative to intensity")
+    feedback: float = Field(0.0, ge=0, le=0.95, description="previous composite fed into the next frame")
+    feedback_mode: str = "zoom"
+    echo: float = Field(0.0, ge=0, le=0.9, description="previous composite mixed into what the analyzers see")
+    generations: int = Field(1, ge=1, le=8, description="glitched output re-processed as input")
+    anchor: float = Field(0.15, ge=0.05, le=1, description="source share always mixed back in (never disappears)")
+
+    @field_validator("feedback_mode")
+    @classmethod
+    def _fb_mode(cls, v: str) -> str:
+        from pivision.feedback import MODES
+
+        if v not in MODES:
+            raise ValueError(f"unknown feedback mode '{v}' (available: {', '.join(MODES)})")
+        return v
 
     @field_validator("glitch")
     @classmethod
@@ -42,6 +57,15 @@ class Config(BaseModel, extra="forbid"):
         if bad:
             raise ValueError(f"unknown glitch steps: {', '.join(sorted(bad))} (available: {', '.join(STEPS)})")
         return v
+
+    @field_validator("ratio")
+    @classmethod
+    def _ratio(cls, v: str | None) -> str | None:
+        from pivision.reframe import parse_ratio
+
+        if v:
+            parse_ratio(v)
+        return v or None
 
     @field_validator("palette")
     @classmethod

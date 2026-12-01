@@ -84,8 +84,7 @@ class Clip(Analyzer):
         self.torch = torch
         self.device = resolve_device(self.opts["device"])
         name = self.opts["model"]
-        model, _, self.pre = open_clip.create_model_and_transforms(
-            name, pretrained=self.opts["pretrained"], cache_dir=str(MODELS_DIR / "clip"))
+        model, self.pre = _open_clip(name, self.opts["pretrained"])
         self.model = model.eval().to(self.device)
         self.scale = float(model.logit_scale.detach().exp())
         self.tags = list(_load(YOLOE_PF).names.values())
@@ -120,6 +119,24 @@ class Clip(Analyzer):
                     data={"top": [(self.tags[i], float(prob[i]), float(sim[i])) for i in idx], "vocab": len(self.tags)})]
 
 
+def _open_clip(name: str, pretrained: str):
+    """Load from models/clip without touching the network; download only the first time."""
+    import open_clip
+    from huggingface_hub import constants
+
+    kw = dict(pretrained=pretrained, cache_dir=str(MODELS_DIR / "clip"))
+    online = constants.HF_HUB_OFFLINE
+    constants.HF_HUB_OFFLINE = True
+    try:
+        model, _, pre = open_clip.create_model_and_transforms(name, **kw)
+    except Exception:  # not cached yet
+        constants.HF_HUB_OFFLINE = online
+        model, _, pre = open_clip.create_model_and_transforms(name, **kw)
+    finally:
+        constants.HF_HUB_OFFLINE = online
+    return model, pre
+
+
 class Faces(Analyzer):
     """YuNet face detector: box, 5 landmarks, score."""
 
@@ -131,6 +148,7 @@ class Faces(Analyzer):
     def __init__(self, opts: dict[str, Any]) -> None:
         super().__init__(opts)
         path = fetch(self.opts["url"], self.opts["model"])
+        cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_ERROR)  # "Targets are not supported" noise
         self.det = cv2.FaceDetectorYN.create(path, "", (320, 320), self.opts["conf"])
 
     def __call__(self, img: np.ndarray, ctx: FrameCtx) -> list[Obs]:

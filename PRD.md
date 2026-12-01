@@ -193,7 +193,7 @@ Optional dependency groups (`uv sync --extra heavy`) for the large models (VLM c
 1. **M0 — Skeleton:** uv project, CLI, ingest/encode round-trip, 30 s check, ffmpeg check.
 2. **M1 — First overload:** YOLO + classic OpenCV + optical flow + HUD renderer. First "too much" output.
 3. **M2 — Codec glitch:** datamosh (I-frame removal, P-frame dup), byte corruption, generation loss.
-4. **M3 — Feedback loops:** temporal, analysis feedback, generational.
+4. **M3 — Feedback loops:** temporal, analysis feedback, generational. ✅
 5. **M4 — Full stack:** depth, pose, face mesh, OCR, CLIP, captioning, caching.
 6. **M5 — Presets & polish:** presets, metadata export, intermediates, docs, sample outputs.
 
