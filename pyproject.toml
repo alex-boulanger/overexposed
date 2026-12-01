@@ -1,0 +1,28 @@
+[project]
+name = "pivision"
+version = "0.1.0"
+description = "Computer vision maxxing: absurdly too much CV, feedback loops, codec glitch."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "lap>=0.5.14",
+    "numpy>=2.0",
+    "opencv-python>=4.10",
+    "pydantic>=2.8",
+    "pyyaml>=6.0",
+    "rich>=13.7",
+    "typer>=0.12",
+    "ultralytics>=8.4.224",
+]
+
+[project.scripts]
+pivision = "pivision.cli:app"
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

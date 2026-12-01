@@ -1,0 +1,35 @@
+# pivision
+
+Computer vision maxxing. See [PRD.md](PRD.md).
+
+Requires `uv` and `ffmpeg`. Drop videos (≤ 30s) in `input/`, results land in `output/<name>_<time>.mp4` (vertical).
+
+```sh
+uv sync                        # install
+uv run pivision doctor         # check env
+uv run pivision models         # download weights to models/ (then offline)
+uv run pivision probe [NAME]   # input info + 30s check
+uv run pivision run            # process all of input/
+uv run pivision run clip.mp4   # process input/clip.mp4
+uv run pytest                  # tests
+```
+
+`run` options (defaults from the `default` preset):
+
+| option | | default |
+|---|---|---|
+| `-p NAME\|FILE.yaml` | preset (`default`, `draft`, `maximal`) | `default` |
+| `-d N` | density, how much is drawn (0–3) | 1.0 |
+| `-H N` | hallucination, 0 sane → 1 detect everything | 0.0 |
+| `--palette NAME` | `debug`, `terminal`, `corporate`, `error` | `debug` |
+| `--only a,b` / `--off a,b` | modules: `yolo pose flow edges corners orb lines palette stats` | all |
+| `--glitch a,b\|none` | steps: `genloss datamosh bytes chroma audio` | all |
+| `-i N` | glitch intensity (0–1) | 0.5 |
+| `-t N` | light glitch over image + HUD, relative to `-i` (0 = clean HUD) | 0.25 |
+| `--format reel\|post` | 9:16 1080×1920 / 4:5 1080×1350 | `reel` |
+| `--reframe crop\|blurfill` | fill-crop / fit over blurred copy | `crop` |
+| `--fps N` | output fps (≤ 30) | source, max 30 |
+| `--trim` | cut input to 30s instead of failing | off |
+| `--draft` | half res, 12 fps | off |
+| `--seed N` | RNG seed | 42 |
+| `--keep` | keep intermediates in `runs/<time>/` | off |

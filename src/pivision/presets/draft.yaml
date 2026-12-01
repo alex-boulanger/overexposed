@@ -1,0 +1,4 @@
+format: reel
+reframe: crop
+draft: true
+crf: 23
