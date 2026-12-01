@@ -54,6 +54,7 @@ def run(
     draft: Annotated[Optional[bool], typer.Option("--draft", help="Half res, 12fps.")] = None,
     seed: Annotated[Optional[int], typer.Option("--seed")] = None,
     keep: Annotated[Optional[bool], typer.Option("--keep", help="Keep intermediates in runs/.")] = None,
+    use_cache: Annotated[Optional[bool], typer.Option("--cache/--no-cache", help="Reuse cached analysis.")] = None,
     density: Annotated[Optional[float], typer.Option("-d", "--density", help="How much gets drawn (0-3).")] = None,
     hallucination: Annotated[Optional[float], typer.Option("-H", "--hallucination", help="0 sane, 1 detect everything.")] = None,
     palette: Annotated[Optional[str], typer.Option("--palette", help="debug, terminal, corporate, error.")] = None,
@@ -72,7 +73,7 @@ def run(
     try:
         cfg = load_config(
             preset, format=format, ratio=ratio, reframe=reframe, fps=fps, trim=trim, draft=draft, seed=seed,
-            keep_intermediates=keep, density=density, hallucination=hallucination, palette=palette,
+            keep_intermediates=keep, cache=use_cache, density=density, hallucination=hallucination, palette=palette,
             only=_csv(only), off=_csv(off), intensity=intensity, top_glitch=top_glitch,
             feedback=feedback, feedback_mode=feedback_mode, echo=echo, generations=generations, anchor=anchor,
             glitch=None if glitch is None else ([] if glitch == "none" else _csv(glitch)),

@@ -25,6 +25,7 @@ class Config(BaseModel, extra="forbid"):
     seed: int = 42
     crf: int = Field(18, ge=0, le=51)
     keep_intermediates: bool = False
+    cache: bool = True  # reuse analysis results when only the look changes
     density: float = Field(1.0, ge=0, le=3, description="how much gets drawn")
     hallucination: float = Field(0.0, ge=0, le=1, description="0 = sane thresholds, 1 = report everything")
     palette: str = "debug"

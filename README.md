@@ -45,3 +45,4 @@ uv run pytest                  # tests
 | `--draft`                  | half res, 12 fps                                                                     | off            |
 | `--seed N`                 | RNG seed                                                                             | 42             |
 | `--keep`                   | keep intermediates in `runs/<time>/`                                                 | off            |
+| `--no-cache`               | re-analyze instead of reusing `cache/` (auto-reused when only the look changes)      | cache on       |

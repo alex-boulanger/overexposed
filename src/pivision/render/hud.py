@@ -38,7 +38,8 @@ def timecode(t: float) -> str:
 
 
 class Renderer:
-    def __init__(self, out_size: tuple[int, int], scheme: str = "debug") -> None:
+    def __init__(self, out_size: tuple[int, int], scheme: str = "debug", rng: np.random.Generator | None = None) -> None:
+        self.rng = rng if rng is not None else np.random.default_rng(0)
         self.w, self.h = out_size
         self.u = min(self.w, self.h) / 1080  # ui scale: short side
         self.pal: Scheme = SCHEMES[scheme]
@@ -94,8 +95,8 @@ class Renderer:
                 self.trails[o.track_id].append((int((x1 + x2) / 2), int((y1 + y2) / 2)))
                 self.last_seen[o.track_id] = ctx.idx
         self._error_pos = {
-            name: (int(ctx.rng.integers(0, max(1, self.w - self.px(500)))),
-                   int(ctx.rng.integers(self.px(200), max(self.px(201), self.h - self.px(200)))))
+            name: (int(self.rng.integers(0, max(1, self.w - self.px(500)))),
+                   int(self.rng.integers(self.px(200), max(self.px(201), self.h - self.px(200)))))
             for name in errors
         }
         self._errors_now = errors

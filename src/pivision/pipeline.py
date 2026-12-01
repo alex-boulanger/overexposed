@@ -8,15 +8,17 @@ import tempfile
 import time
 import traceback
 from contextlib import ExitStack
+from functools import cache as memo
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Callable
 
 import cv2
 import numpy as np
 from rich.console import Console
 from rich.progress import BarColumn, MofNCompleteColumn, Progress, TextColumn, TimeRemainingColumn
 
-from pivision import __version__, analyze, feedback, glitch
+from pivision import __version__, analyze, cache, feedback, glitch
 from pivision.analyze import FrameCtx, Obs
 from pivision.config import MAX_DURATION, Config
 from pivision.ffmpeg import (
@@ -75,9 +77,14 @@ def run(input_path: Path, output_path: Path, cfg: Config, console: Console | Non
     """Generation 0 processes the input; each next one processes the previous glitched output."""
     console = console or Console()
     require_ffmpeg()
-    with console.status("loading models"):
-        analyzers = analyze.build(cfg.modules)
-    console.print(f"[dim]modules[/] {' '.join(a.name for a in analyzers) or '-'}")
+
+    @memo
+    def analyzers() -> list[analyze.Analyzer]:  # loaded on first need (a cache hit needs none)
+        with console.status("loading models"):
+            built = analyze.build(cfg.modules)
+        console.print(f"[dim]modules[/] {' '.join(a.name for a in built) or '-'}")
+        return built
+
     if cfg.generations == 1:
         return _run(input_path, output_path, cfg, console, analyzers)
     with ExitStack() as stack:
@@ -97,8 +104,8 @@ def run(input_path: Path, output_path: Path, cfg: Config, console: Console | Non
     return output_path
 
 
-def _run(input_path: Path, output_path: Path, cfg: Config, console: Console, analyzers: list[analyze.Analyzer],
-         generation: int = 0, anchor: Path | None = None) -> Path:
+def _run(input_path: Path, output_path: Path, cfg: Config, console: Console,
+         analyzers: Callable[[], list[analyze.Analyzer]], generation: int = 0, anchor: Path | None = None) -> Path:
     info = probe(input_path)
     p = plan(info, cfg)
     console.print(
@@ -107,9 +114,24 @@ def _run(input_path: Path, output_path: Path, cfg: Config, console: Console, ana
         f"[dim]→ out[/] {p.out_size[0]}x{p.out_size[1]} {p.fps:.2f}fps {p.duration:.2f}s"
     )
 
-    renderer = Renderer(p.out_size, cfg.palette)
-    render_seed, glitch_seed = np.random.SeedSequence(cfg.seed).spawn(2)
-    rng = np.random.default_rng(render_seed)
+    render_seed, glitch_seed, analysis_seed = np.random.SeedSequence(cfg.seed).spawn(3)
+    renderer = Renderer(p.out_size, cfg.palette, rng=np.random.default_rng(render_seed))
+    rng = np.random.default_rng(analysis_seed)
+    fb = min(cfg.feedback, 1 - cfg.anchor)  # the source share never drops under the anchor
+
+    # analysis cache: only when the analyzers see the plain source (no echo / feedback / later generation)
+    replay, recorder = None, None
+    if cfg.cache and generation == 0 and fb == 0 and cfg.echo == 0:
+        k = cache.key(input_path, {
+            "plan": asdict(p), "reframe": cfg.reframe, "modules": cfg.modules, "density": cfg.density,
+            "hallucination": cfg.hallucination, "seed": cfg.seed,
+        })
+        if cache.path(k).exists():
+            replay = cache.read(k)
+            console.print(f"[dim]analysis[/] cached ({k})")
+        else:
+            recorder = cache.Writer(k)
+    mods = [] if replay else analyzers()
 
     with ExitStack() as stack:
         if cfg.keep_intermediates:
@@ -117,6 +139,7 @@ def _run(input_path: Path, output_path: Path, cfg: Config, console: Console, ana
             work.mkdir(parents=True, exist_ok=True)
         else:
             work = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="pivision-")))
+        stack.callback(lambda: recorder is not None and recorder.abort())  # incomplete run: never published
         obs_log = stack.enter_context((work / "observations.jsonl").open("w")) if cfg.keep_intermediates else None
 
         audio = extract_audio(input_path, work / "audio.wav", duration=p.duration) if info.has_audio else None
@@ -129,7 +152,6 @@ def _run(input_path: Path, output_path: Path, cfg: Config, console: Console, ana
             anchor_out = stack.enter_context(VideoWriter(anchor, width=w, height=h, fps=p.fps, codec_args=glitch.HUD_LOSSLESS))
         elif anchor is not None:
             anchor_in = read_frames(anchor, width=w, height=h, fps=p.fps, duration=p.duration + 1)
-        fb = min(cfg.feedback, 1 - cfg.anchor)  # the source share never drops under the anchor
         prev: np.ndarray | None = None  # previous flat composite (image + HUD)
         thumb_w = 320
         thumb_size = (thumb_w, max(1, round(thumb_w * info.height / info.width)))
@@ -142,7 +164,7 @@ def _run(input_path: Path, output_path: Path, cfg: Config, console: Console, ana
         )
         task = progress.add_task("analyze+render", total=p.n_frames)
         results: dict[str, list[Obs]] = {}
-        totals: dict[str, float] = {a.name: 0.0 for a in analyzers}
+        totals: dict[str, float] = {a.name: 0.0 for a in mods}
         focus: tuple[float, float] | None = None
         written = 0
         signals = glitch.Signals()
@@ -172,7 +194,13 @@ def _run(input_path: Path, output_path: Path, cfg: Config, console: Console, ana
                 )
                 timings: dict[str, float] = {}
                 errors: dict[str, str] = {}
-                for a in analyzers:
+                if replay is not None:
+                    cached, timings, errors = next(replay)
+                    results.clear()
+                    results.update(cached)
+                    for name, ms in timings.items():
+                        totals[name] = totals.get(name, 0.0) + ms
+                for a in mods:
                     if idx % a.stride:
                         continue
                     t0 = time.perf_counter()
@@ -185,6 +213,8 @@ def _run(input_path: Path, output_path: Path, cfg: Config, console: Console, ana
                             console.print(f"[red]{a.name}[/] {traceback.format_exc(limit=2)}")
                     timings[a.name] = (time.perf_counter() - t0) * 1000
                     totals[a.name] += timings[a.name]
+                if recorder is not None:
+                    recorder.write((dict(results), timings, errors))
 
                 minimap = Minimap(cv2.resize(src, thumb_size, interpolation=cv2.INTER_AREA),
                                   (info.width, info.height), reframer.last_crop)
@@ -212,6 +242,9 @@ def _run(input_path: Path, output_path: Path, cfg: Config, console: Console, ana
                 written += 1
                 progress.advance(task)
 
+        if recorder is not None:
+            recorder.commit()
+            recorder = None
         if anchor_out is not None:
             anchor_out.close()
         if anchor_in is not None:
