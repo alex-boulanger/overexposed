@@ -22,13 +22,14 @@ from overexposed import chimera, ipa
 from overexposed.hud import ChimeraHud, HudData
 from overexposed.media import MediaError, VideoWriter, ffmpeg, probe, read_frames, require_ffmpeg
 from overexposed.reframe import Format, Reframer, output_size
-from xenolalia import listen, presets, speech
+from xenolalia import choir, listen, presets, speech, transcribe
 
 INPUT_DIR, OUTPUT_DIR, RUNS_DIR = Path("input"), Path("output"), Path("runs")
 FACE_MODEL = Path("models/face_detection_yunet_2023mar.onnx")
 VOICES = ("random", *chimera.BODIES)
+MODES = ("auto", "solo", "choir")
 VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"}
-DEFAULTS = {"strangeness": 0.4, "voice": "random", "sing": 0.3, "hud": False, "pivision": False}
+DEFAULTS = {"strangeness": 0.4, "voice": "random", "sing": 0.3, "mode": "auto", "hud": False, "pivision": False}
 
 app = typer.Typer(no_args_is_help=True, add_completion=False,
                   help="Your voice, re-spoken by Chimera in a language nobody learned.")
@@ -77,6 +78,7 @@ def run(
     voice: Annotated[Optional[str], typer.Option("--voice", help="random, male, female, child (random).")] = None,
     sing: Annotated[Optional[float], typer.Option("--sing", min=0, max=1,
                                                   help="0 speech … 1 chant: vowels pulled to notes of a seeded scale, vibrato (0.3).")] = None,
+    mode: Annotated[Optional[str], typer.Option("--mode", help="auto, solo (one voice tracked), choir (several: every line re-sung) (auto).")] = None,
     hud: Annotated[Optional[bool], typer.Option("--hud", help="Draw the Chimera HUD (reframes to --format/--ratio).")] = None,
     format: Annotated[Format, typer.Option("--format", help="With --hud: reel (9:16) or post (4:5).")] = Format.post,
     ratio: Annotated[Optional[str], typer.Option("--ratio", help="With --hud: any W:H.")] = None,
@@ -91,7 +93,7 @@ def run(
         chimera.ensure_binaries()
     except (MediaError, chimera.SynthError) as err:
         _fail(err)
-    given = {"strangeness": strangeness, "voice": voice, "sing": sing, "hud": hud, "pivision": pivision}
+    given = {"strangeness": strangeness, "voice": voice, "sing": sing, "mode": mode, "hud": hud, "pivision": pivision}
     failed = 0
     for i, src in enumerate(sources):
         # each clip its own seed (and so its own voice, language and preset draw); --seed N → N, N+1, …
@@ -131,6 +133,9 @@ def _render(src: Path, seed: int, out_dir: Path, preset: str | None, given: dict
     strangeness, voice, sing, hud, pivision = v["strangeness"], v["voice"], v["sing"], v["hud"], v["pivision"]
     if voice not in VOICES:
         raise MediaError(f"--voice must be one of {', '.join(VOICES)}")
+    mode = v["mode"]
+    if mode not in MODES:
+        raise MediaError(f"--mode must be one of {', '.join(MODES)}")
     pv_args = presets.pivision_args(pp) + shlex.split(pv)  # yours last: they win
     if preset:
         console.print(f"preset [bold]{preset}[/]  {presets.describe(px, pp)}")
@@ -147,25 +152,45 @@ def _render(src: Path, seed: int, out_dir: Path, preset: str | None, given: dict
         with console.status("listening"):
             wav16 = work / "voice16k.wav"
             ffmpeg("-i", str(src), "-t", f"{info.duration:.3f}", "-vn", "-ac", "1", "-ar", "16000", str(wav16))
-            perf = listen.listen(wav16, info.duration)
-        preset = str(rng.choice(chimera.BODIES)) if voice == "random" else voice
-        who = chimera.speaker(rng, preset)
-        lang = ipa.language(rng)
-        phrases = speech.respell(perf, rng, strangeness, lang)
-        f0, k = speech.voice_f0(perf, who, rng)
-        f0, vibrato, tune = speech.sing(phrases, f0, sing, who, rng)
-        kinds = [s.kind for ph in phrases for s in ph]
-        console.print(f"seed [bold]{seed}[/]  voice {preset} (female {who.female:.2f}, child {who.child:.2f})  "
-                      f"expressivity ×{k:.2f}" + (f"  sung {sing:.2f} in {tune}" if tune else ""))
-        console.print(f"language: {lang.describe()}  ·  {len(kinds)} phones: {kinds.count('kept')} kept, "
-                      f"{kinds.count('cipher')} its own, {kinds.count('free')} invented")
-        with console.status("speaking (Chimera)"):
-            if tune:  # sung: a trial render, then in tune
-                f0 = speech.in_tune(perf, phrases, who, f0, work, vibrato)
-            y, artic = speech.speak(perf, phrases, who, f0, work, artic=hud, vibrato=vibrato)
-            y = speech.master(y, chimera.FS, rng)
-            audio = work / "speech.wav"
-            sf.write(audio, np.stack([y, y], axis=1), chimera.FS, subtype="PCM_24")
+            wav22 = work / "voice22k.wav"
+            ffmpeg("-i", str(src), "-t", f"{info.duration:.3f}", "-vn", "-ac", "1", "-ar", str(transcribe.FS), str(wav22))
+            score = transcribe.transcribe(wav22) if mode != "solo" else None
+            many = mode == "choir" or (score is not None and score.polyphony() >= choir.POLYPHONIC)
+        if many:
+            lang = ipa.language(rng)
+            with console.status("listening"):
+                _, loud = listen.prosody(wav16, info.duration)
+            with console.status("singing (Chimera)"):
+                sung = choir.sing(score, loud, lang, rng, sing, work, artic=hud)
+                stereo = choir.mix(sung, chimera.FS, rng)
+            lead = sung.lines[sung.lead]
+            who, phrases, artic, stem_y = lead.who, sung.phrases, sung.artic, sung.stems[sung.lead]
+            perf = listen.Performance([], sung.f0, loud, info.duration)
+            console.print(f"seed [bold]{seed}[/]  choir: {len(sung.lines)} lines, {sum(len(x.notes) for x in sung.lines)} notes "
+                          f"({len(score.notes)} heard clearly, the rest followed), polyphony {score.polyphony():.2f}  ·  language: {lang.describe()}")
+        else:
+            with console.status("listening"):
+                perf = listen.listen(wav16, info.duration)
+            body = str(rng.choice(chimera.BODIES)) if voice == "random" else voice
+            who = chimera.speaker(rng, body)
+            lang = ipa.language(rng)
+            phrases = speech.respell(perf, rng, strangeness, lang)
+            f0, k = speech.voice_f0(perf, who, rng)
+            f0, vibrato, tune = speech.sing(phrases, f0, sing, who, rng)
+            kinds = [s.kind for ph in phrases for s in ph]
+            console.print(f"seed [bold]{seed}[/]  voice {body} (female {who.female:.2f}, child {who.child:.2f})  "
+                          f"expressivity ×{k:.2f}" + (f"  sung {sing:.2f} in {tune}" if tune else ""))
+            console.print(f"language: {lang.describe()}  ·  {len(kinds)} phones: {kinds.count('kept')} kept, "
+                          f"{kinds.count('cipher')} its own, {kinds.count('free')} invented")
+            with console.status("speaking (Chimera)"):
+                if tune:  # sung: a trial render, then in tune
+                    f0 = speech.in_tune(perf, phrases, who, f0, work, vibrato)
+                y, artic = speech.speak(perf, phrases, who, f0, work, artic=hud, vibrato=vibrato)
+                y = speech.master(y, chimera.FS, rng)
+            stereo, stem_y = np.stack([y, y], axis=1), y
+        audio, voice_wav = work / "speech.wav", work / "lead.wav"  # lead: the voice the HUD shows
+        sf.write(audio, stereo, chimera.FS, subtype="PCM_24")
+        sf.write(voice_wav, stem_y, chimera.FS, subtype="PCM_24")
         if keep:
             (work / "phrases.json").write_text(json.dumps(
                 [[s.__dict__ for s in ph] for ph in phrases], ensure_ascii=False, indent=1))
@@ -174,7 +199,7 @@ def _render(src: Path, seed: int, out_dir: Path, preset: str | None, given: dict
             size = output_size(format, ratio=ratio)
             with console.status("drawing the HUD"):
                 layer = work / "chimera_hud.mkv" if chain else None  # chained: pivision puts it over its own HUD
-                box = _render_hud(src, info, audio, out, size, perf, phrases, artic, who, seed, strangeness, rng, layer)
+                box = _render_hud(src, info, audio, out, size, perf, phrases, artic, who, seed, strangeness, rng, layer, voice_wav)
         else:
             ffmpeg("-i", str(src), "-i", str(audio), "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac",
                    "-b:a", "192k", "-shortest", str(out))
@@ -210,10 +235,10 @@ def _pivision(src: Path, final: Path, pv: list[str], hud: tuple[float, float, fl
 
 def _render_hud(src: Path, info, audio: Path, out: Path, size: tuple[int, int], perf: listen.Performance,
                 phrases, artic: dict, who: chimera.Singer, seed: int, x: float,
-                rng: np.random.Generator, layer: Path | None = None) -> tuple[float, float, float, float]:
+                rng: np.random.Generator, layer: Path | None = None, voice_wav: Path | None = None) -> tuple[float, float, float, float]:
     """Reframe and draw one Chimera HUD panel (seeded: which one, which corner) → its box. With `layer`, the
     clip stays clean and the HUD goes to its own video (colour | alpha) for pivision to put on top."""
-    f0_voice, _ = listen.prosody(audio, info.duration)
+    f0_voice, _ = listen.prosody(voice_wav or audio, info.duration, max(600.0, 1.5 * float(perf.f0.max())))
     phones = speech.phones_for_hud(phrases)
     planned = artic.get("segments", [])
     if len(planned) == len(phones):  # Chimera's own timing for what it says

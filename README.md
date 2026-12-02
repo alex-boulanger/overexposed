@@ -97,6 +97,7 @@ uv run xenolalia record                       # webcam + mic → input/webcam.mp
 uv run xenolalia run                          # input/webcam.mp4 → output/xeno_webcam_s<seed>.mp4
 uv run xenolalia run clip.mp4                 # any other video in input/ (or a path)
 uv run xenolalia run takes --preset clean-voice # every video in input/takes/ → output/takes/ (one seed each)
+uv run xenolalia run acap                     # a cappella: several voices → a choir (auto)
 uv run xenolalia run --hud                    # + Chimera HUD (vocal tract, heard/spoken IPA, pitch)
 uv run xenolalia run --hud --pivision        # … then pivision, one command
 ```
@@ -108,6 +109,7 @@ uv run xenolalia run --hud --pivision        # … then pivision, one command
 | `--strangeness N`           | 0 your phones · 0.5 lip-safe cipher · 1 free invention              | 0.4      |
 | `--voice V`                 | `random`, `male`, `female`, `child`                                 | `random` |
 | `--sing N`                  | 0 speech … 1 chant: vowels held on notes of a seeded scale, vibrato | 0.3      |
+| `--mode M`                  | `auto`, `solo` (one voice tracked), `choir` (several voices)        | `auto`   |
 | `--hud`                     | draw a Chimera HUD panel (reframes to `--format` / `--ratio`)       | off      |
 | `--format F`, `--ratio W:H` | with `--hud`: `post` / `reel` / any W:H                             | `post`   |
 | `--pivision`                | then run pivision on the result                                     | off      |
@@ -130,9 +132,17 @@ pivision:
   off: random           # a random set of modules off (at least 4 stay on)
 ```
 
+| preset        |                                                                                              |
+| ------------- | -------------------------------------------------------------------------------------------- |
+| `clean-voice` | voice never glitched, Chimera HUD, random look                                               |
+| `choir`       | a cappella: choir mode, whole group in frame (blurred fill, no Chimera HUD), clean voices    |
+| `roulette`    | nothing decided: HUD, strangeness, singing and almost all of pivision drawn at random        |
+
 `random` works for: `sing`, `strangeness`, `voice`, `hud`, `glitch_intensity`, `glitch_overlay`, `glitch_audio`, `glitch_chaos`, `glitch_step`, `off`, `density`, `hallucination`, `layout`, `palette`.
 
-How it works: your audio → phones (allosaurus, any language), pitch, loudness and syllables (Praat) → one vowel on each of your syllables (the one heard, or an invented one if none was), the consonants between share the gaps → each sound kept, or replaced by a sound of the seed's language (`--strangeness`): a sound system drawn like real ones (common sounds more often), with its own syllable rules (how many consonants may start or end a syllable) → `chimera-speaker` says them at your rhythm, with your intonation moved to the new body's register (with `--sing`, pulled to a tune and checked by ear: a trial render is measured and the pitch corrected) → a webcam mic's colour and a small room. Each run prints the voice, the language and the tune. The phone recogniser downloads its model on first run (then offline).
+How it works: your audio → phones (allosaurus, any language), pitch, loudness and syllables (Praat) → one vowel on each of your syllables (the one heard, or an invented one if none was), the consonants between share the gaps → each sound kept, or replaced by a sound of the seed's language (`--strangeness`): a sound system drawn like real ones (common sounds more often), with its own syllable rules (how many consonants may start or end a syllable) → `chimera-speaker` says them at your rhythm, with your intonation moved to the new body's register (with `--sing`, pulled to a tune: a trial render is measured and the pitch corrected) → a webcam mic's colour and a small room. Each run prints the voice, the language and the tune. The phone recogniser downloads its model on first run (then offline).
+
+Several singers (`--mode choir`; `auto` picks it when notes overlap at least 30 % of the sounding time): the notes are transcribed (basic-pitch's model, downloaded to `models/` on first run), holes (loud in the recording, no note found: lo-fi or gliding voices) filled by following the strongest pitch, cut into syllables at the loudness dips; the notes are split into up to 6 lines, and each line is re-sung in tune by its own Chimera voice (body by register), on syllables of the seed's language shared by the voices that enter together. Pitch, rhythm and harmony follow the recording; words and lip sync don't. `--sing` holds each note steadier and adds vibrato; `--voice` and `--strangeness` don't apply. The HUD shows the line that sings most (heard = its note).
 
 HUD: one boxed panel in a random corner, like pivision's, picked per seed: MOUTH (Chimera's vocal tract: jaw, tongue, lips, velum, and the articulator values) or VOICE (heard / spoken IPA: white kept, cyan the language's, orange invented; your pitch in grey vs Chimera's in cyan). All real data. With `--pivision`, three HUDs in all: the Chimera panel plus two of pivision's (picked at random), none in the middle. The Chimera panel is drawn on top of pivision's HUD, after the glitch: only the light global glitch (`--glitch-overlay`) touches it.
 
@@ -168,6 +178,10 @@ Glitch steps for `--glitch-step` (comma list, `none` for none): `genloss` (blur/
 ```sh
 # a preset: clean voice, random look (glitch, steps, modules, sung-ness drawn per run)
 uv run xenolalia run --preset clean-voice
+# a cappella clips, harmony kept, whole group in frame
+uv run xenolalia run acap --preset choir
+# nothing decided
+uv run xenolalia run --preset roulette
 # pivision HUD, almost no glitch
 uv run xenolalia run --hud --pivision-options "--glitch-intensity 0 --glitch-audio 0"
 # soft: only melts, clean voice, sharp image

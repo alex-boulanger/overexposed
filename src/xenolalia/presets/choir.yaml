@@ -1,0 +1,10 @@
+# a cappella: every line re-sung, harmony kept clean, whole group in frame
+xenolalia:
+  mode: choir
+  sing: [0.2, 0.6]
+pivision:
+  reframe: blurfill
+  glitch_audio: 0
+  glitch_intensity: [0, 0.4]
+  glitch_step: random
+  off: random

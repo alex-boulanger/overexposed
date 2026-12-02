@@ -46,13 +46,13 @@ def phones(wav16k: Path) -> list[tuple[float, str]]:
     return res
 
 
-def prosody(wav: Path, duration: float) -> tuple[np.ndarray, np.ndarray]:
+def prosody(wav: Path, duration: float, ceiling: float = 600) -> tuple[np.ndarray, np.ndarray]:
     import parselmouth
 
     snd = parselmouth.Sound(str(wav))
     n = int(round(duration * RATE))
     t = np.arange(n) / RATE
-    pitch = snd.to_pitch(time_step=1 / RATE, pitch_floor=60, pitch_ceiling=600)
+    pitch = snd.to_pitch(time_step=1 / RATE, pitch_floor=60, pitch_ceiling=ceiling)
     f0 = np.interp(t, pitch.xs(), pitch.selected_array["frequency"], left=0, right=0)
     voiced = np.interp(t, pitch.xs(), (pitch.selected_array["frequency"] > 0).astype(float), left=0, right=0)
     f0 = np.where(voiced > 0.5, f0, 0.0)

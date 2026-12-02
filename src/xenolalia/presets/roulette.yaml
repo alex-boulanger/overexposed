@@ -1,0 +1,14 @@
+# nothing decided
+xenolalia:
+  hud: random
+  strangeness: random
+  sing: random
+pivision:
+  glitch_intensity: random
+  glitch_step: random
+  glitch_overlay: random
+  glitch_chaos: random
+  glitch_audio: [0, 0.2]
+  off: random
+  density: random
+  hallucination: random

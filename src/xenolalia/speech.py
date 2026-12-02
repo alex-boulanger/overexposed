@@ -272,7 +272,7 @@ def in_tune(perf: Performance, phrases: list[list[Seg]], who: chimera.Singer, f0
 
     y, _ = speak(perf, phrases, who, f0, work, artic=False, vibrato=vibrato)
     sf.write(work / "trial.wav", y, chimera.FS)
-    got, _ = prosody(work / "trial.wav", perf.duration)
+    got, _ = prosody(work / "trial.wav", perf.duration, max(600.0, 1.5 * float(f0.max())))
     edges, corr = [], []
     for sg in (sg for ph in phrases for sg in ph if ipa.is_vowel(sg.spoken)):
         a, b = int((sg.t0 + 0.02) * RATE), int((sg.t0 + sg.dur - 0.02) * RATE)
