@@ -148,6 +148,35 @@ HUD: one boxed panel in a random corner, like pivision's, picked per seed: MOUTH
 
 One file per run, `output/xeno_<name>_s<seed>.mp4`: with `--pivision` it is the pivision result (the voice-only clip stays temporary; `--keep` keeps it in `runs/`). pivision's 60 s limit applies (add `--trim` to `--pivision-options`). `--glitch-audio 0` keeps the new voice unglitched.
 
+## paraphasia
+
+A video as a grid of cells, one background and one character each, in the words a machine has for it (YOLOE, 4585 words). Brightness is cut into a few steps. Words are whole or absent, dots where there are none. A region the machine is torn about is written in up to 3 words, row by row, by share of its votes; one it is sure of (≥ 60 %) in letters of 2×2 cells. Stray cells = sensor noise. Overexposure = stillness: what stays still and named burns out until its words vanish, loudness speeds it, motion refreshes it. Glitch, in cells: when the machine changes its mind (or on a cut) blocks stop refreshing, slide with the measured motion, then heal; a light global glitch (pivision's datamosh and byte corruption) over the finished picture. Before it starts, the seed draws a look, printed: a ground (how brightness is coloured: grey, duo, tri, flat, tinted, one hue per named thing), an accent (which few cells are coloured: motion, its direction, doubt, contours; motion excludes the camera's; 6–28 % of the cells at most), which cells are windows onto the video (people, motion, the sure things, what has no name) and how much its fine light shades the rest (the accents stay in front of the windows), what stillness burns to (a pure colour such as `FFFF00`, the one that clashes most, spreading cell by cell; or paper), how many steps, and the weights of the type (the surer, the heavier). The crop is placed once per clip (on the people in it) and never moves.
+
+```sh
+uv run paraphasia clip.mp4                    # input/clip.mp4 → output/para_clip_s<seed>.mp4
+uv run paraphasia takes                       # every video in input/takes/ → output/takes/ (one seed each)
+uv run paraphasia takes --preset soft         # little glitch, words mostly readable
+uv run paraphasia takes --preset soft --temperament random   # each render pushed to its own extremes
+uv run paraphasia clip.mp4 --seconds 10       # only the first 10 s
+uv run paraphasia clip.mp4 --palette riso --invert --glitch-intensity 0.9
+```
+
+| option                     |                                                                      | default        |
+| -------------------------- | -------------------------------------------------------------------- | -------------- |
+| `--seed N`                 | palette, inversion, look, grid (72 columns mostly, 60 or 90), glitch; a folder: N, N+1, … | random |
+| `--preset NAME\|FILE.yaml` | values drawn per seed from `src/paraphasia/presets/*.yaml` (fixed, `[low, high]` or `{choice: [a, b]}`); your options win. `soft`: glitch intensity 0–0.3, overlay 0.1–0.3, burn 1–3, words 0.15–0.9 | - |
+| `--palette NAME`           | `rose tangerine ultramarine signal riso lichen orchid kiln acid petrol blood sodium cobalt moss cerise mint` | the seed picks |
+| `--invert` / `--no-invert` | the palette's colour negative (yellow ↔ blue)                        | the seed picks |
+| `--font FILE`              | your own font (`.ttf` `.otf` `.ttc`): a path, or a name in `fonts/`, e.g. `FiraCode-Bold` | Fira Code, weights drawn |
+| `--burn N`                 | seconds for a sure word, loud and still, to burn out                 | 2.4            |
+| `--glitch-intensity N`     | cell glitch (0 = none)                                               | 0.5            |
+| `--words N`                | share of the possible words written (0 = none; a named thing keeps at least one) | 0.5 |
+| `--video N`                | share of the grid that shows the video (0 = none, 1 = all but the accents) | the seed picks |
+| `--temperament NAME`       | push the look to extremes: `random` (one or two, by seed) or `video` / `text`, `huge` / `fine` cells, `flood` / `bare` colour; one per pair, several with a comma; wins over a preset's words and video, not over yours | none |
+| `--glitch-overlay N`       | light global glitch over the finished picture (0 = none)             | 0.25           |
+| `--seconds N`              | only the first N seconds                                             | whole clip     |
+| `--format F`, `--ratio W:H` | `post` 4:5 / `reel` 9:16 / any ratio                                | `post`         |
+
 ## harvest
 
 Long videos → up to 5 extracts of 30–60 s, cut where nothing gets chopped (pauses, scene changes, beats) and chosen for what happens in them (motion, sound, voice, faces; no dark, blurry or silent stretches), each looking different from the others.
