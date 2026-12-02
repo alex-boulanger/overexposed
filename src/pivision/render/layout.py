@@ -50,12 +50,13 @@ class Layout:
                 + (f"  chrome={','.join(sorted(self.chrome))}" if self.chrome else ""))
 
 
-def without_one(layout: Layout, rng: np.random.Generator) -> Layout:
-    """The same layout with one panel left out (another tool's HUD shares the frame: less clutter)."""
-    if len(layout.slots) < 2:
-        return layout
-    gone = str(rng.choice(sorted(layout.slots)))
-    return replace(layout, slots={p: a for p, a in layout.slots.items() if p != gone})
+def keep(layout: Layout, n: int, rng: np.random.Generator) -> Layout:
+    """The same layout with at most `n` panels (another tool's HUD shares the frame: less clutter) and no
+    timecode panel."""
+    names = sorted(layout.slots)
+    kept = set(rng.choice(names, size=min(n, len(names)), replace=False).tolist()) if names else set()
+    return replace(layout, slots={p: a for p, a in layout.slots.items() if p in kept},
+                   chrome=layout.chrome - {"timecode"})
 
 
 def fixed(scheme: str | None = None) -> Layout:

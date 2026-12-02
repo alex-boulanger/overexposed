@@ -48,12 +48,15 @@ def timecode(t: float) -> str:
 
 class Renderer:
     def __init__(self, out_size: tuple[int, int], scheme: str | None = "debug", rng: np.random.Generator | None = None,
-                 layout: Layout | None = None, reserve_bottom: float = 0.0) -> None:
+                 layout: Layout | None = None, reserve: tuple[float, float, float, float] | None = None) -> None:
         self.rng = rng if rng is not None else np.random.default_rng(0)
         self.w, self.h = out_size
         self.u = min(self.w, self.h) / 1080  # ui scale: short side
         self.lay = layout or fixed(scheme)
-        self.floor = self.h - int(reserve_bottom * self.h)  # panels stay above (an overlay from another tool lives below)
+        self.floor = self.h
+        # another tool's HUD lives in this box (x0, y0, x1, y1 px): pivision draws nothing there, panels go around
+        self.box = None if reserve is None else (int(reserve[0] * self.w), int(reserve[1] * self.h),
+                                                 int((reserve[0] + reserve[2]) * self.w), int((reserve[1] + reserve[3]) * self.h))
         self.pal: Scheme = SCHEMES[self.lay.scheme].rotated(self.lay.hue)
         self.font = self.lay.cv_font
         probe = "ABCDEFGH0123456789"  # every font is sized to Hershey plain's width: the panels keep fitting
@@ -115,24 +118,34 @@ class Renderer:
         }[self.lay.label]
 
     def above(self, results: dict[str, list[Obs]]) -> dict[str, list[Obs]]:
-        """With a reserved bottom strip: what was seen there is another tool's overlay, not the scene."""
-        if self.floor >= self.h:
+        """With a reserved box: what was seen there is another tool's overlay, not the scene."""
+        if self.box is None:
             return results
+        x0, y0, x1, y1 = self.box
+        inside = lambda x, y: (x0 <= x) & (x < x1) & (y0 <= y) & (y < y1)  # noqa: E731
         out = {}
         for k, obs in results.items():
             keep = []
             for o in obs:
                 if o.box is not None:
-                    if (o.box[1] + o.box[3]) / 2 >= self.floor:
+                    if inside((o.box[0] + o.box[2]) / 2, (o.box[1] + o.box[3]) / 2):
                         continue
                 elif o.points is not None and o.points.ndim == 2 and k in ("corners", "orb", "lines"):
-                    ys = o.points[:, 1] if k != "lines" else np.maximum(o.points[:, 1], o.points[:, 3])
-                    o = replace(o, points=o.points[ys < self.floor])
+                    pts = o.points
+                    gone = inside(pts[:, 0], pts[:, 1])
+                    if k == "lines":
+                        gone = gone | inside(pts[:, 2], pts[:, 3])
+                    o = replace(o, points=pts[~gone])
                 if "matches" in o.data:
-                    o = replace(o, data={**o.data, "matches": [m for m in o.data["matches"] if m[3] < self.floor]})
+                    o = replace(o, data={**o.data, "matches": [m for m in o.data["matches"] if not inside(m[2], m[3])]})
                 keep.append(o)
             out[k] = keep
         return out
+
+    def _clear_box(self, img: np.ndarray, value: int) -> None:
+        if self.box is not None:
+            x0, y0, x1, y1 = self.box
+            img[y0:y1, x0:x1] = value
 
     def base(self, frame: np.ndarray, results: dict[str, list[Obs]], ctx: FrameCtx) -> np.ndarray:
         results = self.above(results)
@@ -140,7 +153,7 @@ class Renderer:
         self._edges(glow, results.get("edges", []))
         self._flow_field(glow, results.get("flow", []), ctx)
         self._masks(glow, results.get("yolo", []))
-        glow[self.floor:] = 0
+        self._clear_box(glow, 0)
         return cv2.add(frame, glow)
 
     def hud(
@@ -154,7 +167,8 @@ class Renderer:
         on_white = np.full((self.h, self.w, 3), 255, np.uint8)
         for canvas in (on_black, on_white):
             self._draw_hud(canvas, results, ctx, timings, minimap)
-        on_black[self.floor:], on_white[self.floor:] = 0, 255  # nothing spills into a reserved strip
+        self._clear_box(on_black, 0)  # nothing spills into the reserved box
+        self._clear_box(on_white, 255)
         diff = (on_white.astype(np.int16) - on_black).mean(axis=2)
         alpha = np.clip(255 - diff, 0, 255).astype(np.uint8)
         return on_black, alpha
@@ -216,6 +230,16 @@ class Renderer:
         m, gap = self.px(self.lay.margin), self.px(14)
         top = dict.fromkeys(("tl", "tr", "tc"), m)
         bottom = dict.fromkeys(("bl", "br", "bc"), self.floor - m)
+        if self.box is not None:  # the reserved box takes the start of its side's stack
+            x0, y0, x1, y1 = self.box
+            for a in ("tl", "tr", "bl", "br"):
+                cx0, cx1 = (m, m + self.widest) if a[1] == "l" else (self.w - m - self.widest, self.w - m)
+                if x1 <= cx0 or x0 >= cx1:
+                    continue
+                if (y0 + y1) / 2 < self.h / 2 and a[0] == "t":
+                    top[a] = max(top[a], y1 + gap)
+                elif (y0 + y1) / 2 >= self.h / 2 and a[0] == "b":
+                    bottom[a] = min(bottom[a], y0 - gap)
         for name, anchor, panel in placed:
             if panel is None:
                 continue

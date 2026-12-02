@@ -5,7 +5,8 @@
 //! {"phrases": [{"t0": s, "segments": [{"ipa": "b", "dur": s, "stress": 0|1, "nasal": bool}, ...]}, ...],
 //!  "f0": {"rate": Hz, "values": [Hz, ...]}            (0 = unvoiced: the last pitch is held)
 //!  "level": {"rate": Hz, "values": [0..1, ...]}       (loudness → lung pressure)
-//!  "pressure": [quiet, loud], "body": {"female", "child"}, "source": {SourcePatch}, "duration": s}
+//!  "pressure": [quiet, loud], "body": {"female", "child"}, "source": {SourcePatch}, "duration": s,
+//!  "vibrato": [[t0, t1, cents], ...] (optional: held vowels, sung)}
 //! Output: mono float WAV, `duration` seconds. With an artic path, the articulators at 100 Hz:
 //! {"rate", "keys", "frames", "segments": [[ipa, t0, t1], ...] (as the planner timed them)}.
 
@@ -71,6 +72,9 @@ struct Score {
     #[serde(default)]
     source: SourcePatch,
     duration: f64,
+    /// [[t0, t1, cents], ...]: vibrato on held (sung) vowels
+    #[serde(default)]
+    vibrato: Vec<[f64; 3]>,
 }
 
 fn pressure() -> [f64; 2] {
@@ -122,6 +126,10 @@ fn run(score_path: &str, out_path: &str, artic: Option<&str>) -> Result<(), Stri
         plan_timed(segs, &opts, &mut gestures, Some(&mut planned));
     }
     gestures.retain(|g| g.label_str() != "pitch");
+    for &[t0, t1, cents] in &s.vibrato {
+        // it blooms a little into the vowel, as a singer's does
+        gestures.push(Gesture::new(t0 + 0.08, t1, 0.12, 0.05, 4.0, Targets::default().with(ControlKey::VIBRATO, cents)).label("vibrato"));
+    }
     let mut t = 0.0;
     while t < s.duration {
         let f = pitch.at(t + PITCH_STEP / 2.0);

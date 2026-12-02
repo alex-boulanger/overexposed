@@ -71,6 +71,19 @@ def singer(rng: np.random.Generator, preset: str) -> Singer:
     return Singer(float(f), float(c), source, vibrato=float(rng.uniform(8, 45)))
 
 
+def speaker(rng: np.random.Generator, preset: str) -> Singer:
+    """A random person for speech: a singer's body and source, made less sung (no steady vibrato, a looser,
+    breathier, slightly uneven voice: a perfectly periodic source is what sounds robotic)."""
+    who = singer(rng, preset)
+    src = dict(who.source)
+    src["breathiness"] = min(0.6, src["breathiness"] + 0.06)
+    src["tension"] = src["tension"] * 0.85
+    src["roughness"] = max(0.06, src["roughness"])
+    src["drift"] = max(8.0, src["drift"])
+    src["glide"] = 0.03  # s: pitch follows the measured contour closely (the default 60 ms lags into vowels)
+    return Singer(who.female, who.child, src, who.vibrato)
+
+
 def resample(frames: np.ndarray, rate: float, to: float, seconds: float) -> np.ndarray:
     """Linear resample of (n, k) tracks to `to` Hz over `seconds` (holding the last value)."""
     t_src = np.arange(len(frames)) / rate

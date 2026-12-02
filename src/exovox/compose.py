@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from overexposed.chimera import BODIES, Singer, singer  # noqa: F401  (re-exported)
+from overexposed.scales import MODES  # noqa: F401  (re-exported)
 
 LEAD, BIRD, SEAL, BASS = "human", "songbird", "seal", "bass"
 CHOIR = {"choir_low": "male", "choir_mid": "female", "choir_high": "child"}
@@ -30,10 +31,6 @@ CHOIR_RANGE = {"choir_low": (43.0, 57.0), "choir_mid": (55.0, 69.0), "choir_high
 VOICES = (LEAD, *CHOIR, BIRD, SEAL, BASS)
 SINGERS = (LEAD, BIRD, SEAL)  # call-and-response
 HUMANS = (LEAD, *CHOIR)
-MODES = {  # consonant diatonic modes (semitones)
-    "ionian": [0, 2, 4, 5, 7, 9, 11], "dorian": [0, 2, 3, 5, 7, 9, 10], "lydian": [0, 2, 4, 6, 7, 9, 11],
-    "mixolydian": [0, 2, 4, 5, 7, 9, 10], "aeolian": [0, 2, 3, 5, 7, 8, 10],
-}
 EDOS = (17, 19, 22, 24, 31)  # microtonal: equal divisions of the octave, never 12
 SCALES = ("random", "major", "minor", "diatonic", "microtonal")
 ROOT_MOTION = {3: 3, 4: 3, -2: 2, 2: 1, 1: 1, -1: 1}  # scale degrees: up a 4th, up a 5th, down a 3rd, ...

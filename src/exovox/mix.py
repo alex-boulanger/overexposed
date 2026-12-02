@@ -14,7 +14,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy import signal
 
-from overexposed.audio import CEILING, lufs, soft_clip  # noqa: F401  (re-exported)
+from overexposed.audio import CEILING, _biquad, convolve, eq, impulse, lufs, soft_clip  # noqa: F401  (re-exported)
 
 TARGET_LUFS = -14.0  # Instagram / YouTube Shorts
 
@@ -35,31 +35,6 @@ def pan(x: np.ndarray, p: float) -> np.ndarray:
     """Mono → stereo; p in -1 (left) .. 1 (right), equal power."""
     a = (p + 1) * np.pi / 4
     return np.stack([x * np.cos(a), x * np.sin(a)], axis=1)
-
-
-def _biquad(kind: str, f: float, db: float, q: float, fs: int) -> np.ndarray:
-    """RBJ cookbook peaking / shelving filter → sos."""
-    a, w = 10 ** (db / 40), 2 * np.pi * f / fs
-    cw, al = np.cos(w), np.sin(w) / (2 * q)
-    if kind == "peak":
-        b = [1 + al * a, -2 * cw, 1 - al * a]
-        d = [1 + al / a, -2 * cw, 1 - al / a]
-    else:  # high shelf
-        sq = 2 * np.sqrt(a) * al
-        b = [a * ((a + 1) + (a - 1) * cw + sq), -2 * a * ((a - 1) + (a + 1) * cw), a * ((a + 1) + (a - 1) * cw - sq)]
-        d = [(a + 1) - (a - 1) * cw + sq, 2 * ((a - 1) - (a + 1) * cw), (a + 1) - (a - 1) * cw - sq]
-    return np.array([[*(np.array(b) / d[0]), 1.0, *(np.array(d[1:]) / d[0])]])
-
-
-def eq(x: np.ndarray, fs: int, hp: float | None, lp: float | None,
-       bands: tuple[tuple[float, float, float], ...] = ()) -> np.ndarray:
-    if hp:
-        x = signal.sosfilt(signal.butter(2, hp, "highpass", fs=fs, output="sos"), x, axis=0)
-    if lp:
-        x = signal.sosfilt(signal.butter(2, lp, "lowpass", fs=fs, output="sos"), x, axis=0)
-    for f, db, q in bands:
-        x = signal.sosfilt(_biquad("peak", f, db, q, fs), x, axis=0)
-    return x
 
 
 def ensemble(x: np.ndarray, fs: int, n: int, voices: int, rng: np.random.Generator) -> list[np.ndarray]:
@@ -96,23 +71,6 @@ def match(x: np.ndarray, fs: int, c: Channel, target_lufs: float) -> float:
     y = eq(x.astype(np.float64), fs, c.hp, c.lp, c.bands)
     level = lufs(np.stack([y, y], axis=1), fs)
     return 1.0 if level <= -69 else float(10 ** ((target_lufs - level) / 20))  # silent stem: leave it
-
-
-def impulse(fs: int, rt60: float, rng: np.random.Generator) -> np.ndarray:
-    """Decorrelated stereo noise with an exponential decay, darker as it decays."""
-    n = int(rt60 * fs)
-    t = np.arange(n) / fs
-    env = 10 ** (-3 * t / rt60)  # -60 dB at rt60
-    noise = rng.standard_normal((n, 2))
-    dark = signal.sosfilt(signal.butter(2, 2500, "lowpass", fs=fs, output="sos"), noise, axis=0) * 2.2
-    fade = (t / rt60)[:, None]  # bright early reflections → dark tail (air absorption)
-    out = (noise * (1 - fade) + dark * fade) * env[:, None]
-    out[: int(0.015 * fs)] = 0  # pre-delay
-    return out / np.sqrt((out**2).sum(axis=0, keepdims=True))
-
-
-def convolve(x: np.ndarray, ir: np.ndarray) -> np.ndarray:
-    return signal.fftconvolve(x, ir, axes=0)
 
 
 def wrap(x: np.ndarray, n: int) -> np.ndarray:

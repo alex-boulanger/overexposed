@@ -134,3 +134,28 @@ def test_pipeline_chaos_visual(tmp_path):
     src = make_video(tmp_path / "in.mp4", seconds=2, size="320x180")
     cfg = load_config("draft", only=["flow", "stats"], glitch_intensity=1.0, glitch_chaos=True)
     assert probe(pipeline.run(src, tmp_path / "out.mp4", cfg)).duration == pytest.approx(2, abs=0.3)
+
+
+def test_overlay_goes_on_top(tmp_path):
+    """Another tool's HUD layer (colour | alpha) is drawn over pivision's HUD, in its box."""
+    import cv2
+
+    from pivision.ffmpeg import VideoWriter, read_frames
+
+    src = make_video(tmp_path / "in.mp4", seconds=1, size="320x400")
+    w, h = 320, 400
+    layer = tmp_path / "layer.mkv"
+    with VideoWriter(layer, width=2 * w, height=h, fps=10, codec_args=["-c:v", "ffv1", "-level", "3", "-pix_fmt", "bgr0"]) as wr:
+        for _ in range(10):
+            color, alpha = np.zeros((h, w, 3), np.uint8), np.zeros((h, w), np.uint8)
+            color[20:120, 20:150] = (0, 0, 255)
+            alpha[20:120, 20:150] = 255
+            wr.write(np.concatenate([color, cv2.merge([alpha] * 3)], axis=1))
+    cfg = load_config("draft", only=["stats"], glitch_step=[], fps=10, ratio="4:5", overlay=str(layer),
+                      reserve=(20 / w, 20 / h, 130 / w, 100 / h))
+    out = pipeline.run(src, tmp_path / "out.mp4", cfg)
+    info = probe(out)
+    f = next(read_frames(out, width=info.width, height=info.height, fps=10, duration=1))
+    k = info.width / w
+    patch = f[int(40 * k):int(100 * k), int(40 * k):int(130 * k)].reshape(-1, 3).mean(0)
+    assert patch[2] > 180 and patch[0] < 60 and patch[1] < 60  # red: the layer, on top of everything

@@ -33,7 +33,7 @@ from pivision.ffmpeg import (
 )
 from pivision.reframe import Reframer, output_size
 from pivision.render.hud import Minimap, Renderer, composite
-from pivision.render.layout import draw_layout, fixed, without_one
+from pivision.render.layout import draw_layout, fixed, keep
 
 DRAFT_FPS = 12.0
 ANALYSIS_SEED = 0
@@ -104,7 +104,9 @@ def run(input_path: Path, output_path: Path, cfg: Config, console: Console | Non
         for g in range(cfg.generations):
             console.print(f"[bold]generation {g + 1}/{cfg.generations}[/]")
             out = output_path if g == cfg.generations - 1 else gdir / f"gen{g + 1}.mp4"
-            _run(cur, out, cfg.model_copy(update={"seed": cfg.seed + g}), console, analyzers,
+            last = g == cfg.generations - 1  # another tool's HUD goes on once, over the final pass only
+            _run(cur, out, cfg.model_copy(update={"seed": cfg.seed + g, "overlay": cfg.overlay if last else None}),
+                 console, analyzers,
                  generation=g, anchor=anchor)
             cur = out
     return output_path
@@ -124,11 +126,11 @@ def _run(input_path: Path, output_path: Path, cfg: Config, console: Console,
     # its own stream: drawing a layout doesn't change an existing seed's glitch
     layout = fixed(cfg.palette) if cfg.layout == "fixed" else draw_layout(
         np.random.default_rng(np.random.SeedSequence([cfg.seed, 1])), cfg.palette)
-    if cfg.reserve_bottom > 0:  # another HUD shares the frame (xenolalia): one panel fewer
-        layout = without_one(layout, np.random.default_rng(np.random.SeedSequence([cfg.seed, 3])))
+    if cfg.reserve is not None:  # another HUD shares the frame (xenolalia): two panels of ours, no more
+        layout = keep(layout, 2, np.random.default_rng(np.random.SeedSequence([cfg.seed, 3])))
     console.print(f"[dim]layout[/] {layout.describe()}")
     renderer = Renderer(p.out_size, rng=np.random.default_rng(render_seed), layout=layout,
-                        reserve_bottom=cfg.reserve_bottom)
+                        reserve=cfg.reserve)
     rng = np.random.default_rng(ANALYSIS_SEED)  # fixed: the analysis is a measurement, the seed varies the look
     fb = min(cfg.feedback, 1 - cfg.anchor)  # the source share never drops under the anchor
 
@@ -272,6 +274,7 @@ def _run(input_path: Path, output_path: Path, cfg: Config, console: Console,
             rng=np.random.default_rng(glitch_seed),
             # its own stream: an existing seed glitches the same without it
             chaos_rng=np.random.default_rng(np.random.SeedSequence([cfg.seed, 2])) if cfg.glitch_chaos else None,
+            overlay=Path(cfg.overlay) if cfg.overlay else None,
             status=lambda msg: progress.update(task, description=f"glitch: {msg}"),
         )
         _write_metadata(work / "metadata.json", input_path, output_path, info, p, cfg, written, report)

@@ -9,6 +9,7 @@ Consonants: the face shows closed lips, lip-teeth, protruded lips, a tongue betw
 from __future__ import annotations
 
 import unicodedata
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -86,9 +87,71 @@ def cipher(rng: np.random.Generator) -> dict[str, str]:
     return table
 
 
-def free(p: str, rng: np.random.Generator) -> str:
-    """Any phone of the same kind (vowel or consonant, same sonority), whatever the lips do."""
+def free(p: str, rng: np.random.Generator, among: set[str] | None = None) -> str:
+    """Any phone of the same kind (vowel or consonant, same sonority), whatever the lips do; `among`: only
+    from these (a language's sounds)."""
+    pool = among if among else INVENTORY
     if p in VOWELS:
-        return str(rng.choice(list(VOWELS)))
+        return str(rng.choice(sorted(v for v in pool if v in VOWELS)))
     son = CONSONANTS[p][1]
-    return str(rng.choice([c for c, (_, s) in CONSONANTS.items() if s == son]))
+    opts = sorted(c for c in pool if c in CONSONANTS and CONSONANTS[c][1] == son)
+    return str(rng.choice(opts or [c for c, (_, s) in CONSONANTS.items() if s == son]))
+
+
+# how common each sound is across the world's languages (rough PHOIBLE-like shares): a language drawn with
+# these weights has t, k, m, n, s, a, i, u more often than q, ħ, ʐ, ɤ, so it sounds like one people could speak
+COMMON = {
+    "p": .85, "b": .65, "m": .95, "t": .9, "d": .65, "k": .9, "g": .55, "n": .95, "s": .85, "z": .3, "ʃ": .4,
+    "ʒ": .15, "tʃ": .4, "dʒ": .3, "f": .45, "v": .3, "l": .8, "r": .5, "ɾ": .4, "j": .85, "w": .75, "h": .6,
+    "ʔ": .4, "ŋ": .55, "ɲ": .35, "x": .2, "ɣ": .15, "χ": .06, "ʁ": .15, "q": .06, "c": .1, "ɟ": .08, "ç": .05,
+    "ʝ": .05, "θ": .1, "ð": .1, "ts": .2, "dz": .1, "ʂ": .05, "ʐ": .03, "tʂ": .05, "dʐ": .03, "ʈ": .1, "ɖ": .08,
+    "ɬ": .05, "ɳ": .05, "ɭ": .03, "ʎ": .1, "ɫ": .1, "ʀ": .03, "ɰ": .03, "ɹ": .1, "ɻ": .02, "pf": .03, "ʋ": .1,
+    "ɥ": .03, "ɕ": .05, "ʑ": .03, "tɕ": .05, "dʑ": .03,
+    "a": .95, "i": .95, "u": .9, "e": .7, "o": .7, "ɛ": .4, "ɔ": .4, "ə": .4, "ɪ": .3, "ʊ": .25, "y": .1, "ø": .08,
+    "œ": .05, "ɨ": .1, "ɯ": .08, "ɤ": .05, "ʌ": .1, "æ": .15, "ɐ": .1, "ɑ": .2, "ɒ": .08, "ɝ": .05,
+}
+CODAS = ("none", "sonorant", "any")
+
+
+@dataclass
+class Language:
+    """A seeded sound system: which sounds it has (per lip shape), how they replace heard ones, and which
+    clusters it allows (onset size, what may close a syllable)."""
+    sounds: set[str]
+    table: dict[str, str]  # every phone Chimera knows → one of `sounds`, same lip shape
+    onset_max: int
+    coda: str  # "none" | "sonorant" | "any"
+    coda_max: int
+
+    def describe(self) -> str:
+        v = sum(p in VOWELS for p in self.sounds)
+        cv = "C" * self.onset_max + "V" + ("" if self.coda == "none" else "C" * self.coda_max)
+        return (f"{len(self.sounds) - v} consonants, {v} vowels, syllables {cv}"
+                + (" (sonorant codas)" if self.coda == "sonorant" else ""))
+
+    def sonorant_like(self, p: str) -> str | None:
+        """A sonorant of the language that looks like `p` on the lips (for a syllable end), if it has one."""
+        if p in VOWELS or CONSONANTS[p][1]:
+            return p
+        group = CONSONANTS[p][0]
+        options = sorted(s for s in self.sounds if s in CONSONANTS and CONSONANTS[s] == (group, 1))
+        return options[0] if options else None
+
+
+def language(rng: np.random.Generator) -> Language:
+    groups: dict[tuple, list[str]] = {}
+    for p in INVENTORY:
+        groups.setdefault(viseme(p), []).append(p)
+    sounds: set[str] = set()
+    for members in groups.values():  # every lip shape keeps at least one sound: lip sync holds
+        w = np.array([COMMON.get(p, 0.05) for p in members]) ** 1.5
+        k = max(1, int(round(len(members) * rng.uniform(0.25, 0.55))))
+        sounds |= set(rng.choice(members, size=min(k, len(members)), replace=False, p=w / w.sum()).tolist())
+    table = {}
+    for members in groups.values():
+        mine = sorted(p for p in members if p in sounds)
+        perm = list(rng.permutation(mine))
+        for p in members:  # each heard phone gets a fixed sound of the language, spread over them
+            table[p] = perm[members.index(p) % len(perm)]
+    return Language(sounds, table, onset_max=int(rng.choice([1, 1, 2, 2, 3])),
+                    coda=str(rng.choice(CODAS, p=[0.35, 0.4, 0.25])), coda_max=int(rng.choice([1, 1, 2])))

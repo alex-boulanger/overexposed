@@ -1,9 +1,9 @@
-"""The Chimera HUD: what the simulated speaker is doing, drawn from its own data.
+"""The Chimera HUD: what the simulated speaker is doing, drawn from its own data. Two panels, one shown:
 
-- a midsagittal vocal tract posed by Chimera's articulators (jaw, tongue body and tip, lips, velum)
-- a phone ticker: what was heard (recognised in the real voice) above what Chimera says instead
-- pitch: the real voice against Chimera's (measured from its output)
-- articulator bars with raw values
+- MOUTH: a midsagittal vocal tract posed by Chimera's articulators (jaw, tongue body and tip, lips, velum),
+  and the articulator values
+- VOICE: a phone ticker (what was heard in the real voice above what Chimera says instead) and pitch (the
+  real voice against Chimera's, measured from its output)
 Everything is per-clip normalised (2nd-98th percentile) for drawing; numbers are raw.
 """
 
@@ -21,7 +21,6 @@ KIND = {"kept": FG, "cipher": ACCENT, "free": WARN}
 BARS = ("jaw", "lipAp", "lipProt", "lipWidth", "tbX", "tbY", "ttY", "velum")
 _FONTS = ("/System/Library/Fonts/Menlo.ttc", "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
           "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf")
-HEIGHT = 0.17  # share of the frame height the HUD strip takes (pivision keeps its panels out of it)
 WINDOW = 3.0  # s of ticker / pitch shown (1/3 past … 2/3 ahead would spoil; the playhead sits at 2/3)
 
 
@@ -68,31 +67,64 @@ class HudData:
         return float(np.clip((self.raw(key, t) - lo) / (hi - lo), 0, 1))
 
 
+PARTS = ("mouth", "voice")  # mouth: vocal tract + articulator values; voice: heard/spoken IPA + pitch
+CORNERS = ("tl", "tr", "bl", "br")
+BOX_W, BOX_H = 0.38, 0.2  # of the frame: a corner box, clear of the middle (like pivision's panels)
+MARGIN = 0.035  # of the frame width
+
+
 class ChimeraHud:
-    def __init__(self, data: HudData, size: tuple[int, int]) -> None:
+    """One boxed panel in a corner, like pivision's: `mouth` or `voice` (seeded, with the corner)."""
+
+    def __init__(self, data: HudData, size: tuple[int, int], rng: np.random.Generator | None = None,
+                 part: str | None = None, corner: str | None = None) -> None:
+        rng = rng if rng is not None else np.random.default_rng(0)
         self.d = data
         self.w, self.h = size
-        self.ph = int(self.h * HEIGHT)  # strip height
-        self.y0 = self.h - self.ph
-        self.s = self.ph / 360  # line widths
-        k = self.w / 1080  # type follows the frame width: readable however short the strip
+        self.part = part or str(rng.choice(PARTS))
+        self.corner = corner or str(rng.choice(CORNERS))
+        self.bw, self.bh = int(self.w * BOX_W), int(self.h * BOX_H)
+        m = int(self.w * MARGIN)
+        self.x0 = m if self.corner[1] == "l" else self.w - m - self.bw
+        self.y0 = m if self.corner[0] == "t" else self.h - m - self.bh
+        self.s = self.bh / 300  # line widths
+        k = self.w / 1080
         self.big, self.small = font(max(12, int(24 * k))), font(max(10, int(14 * k)))
         self.past = WINDOW / 3
 
+    @property
+    def rect(self) -> tuple[float, float, float, float]:
+        """x, y, w, h as shares of the frame (pivision keeps out of it)."""
+        return self.x0 / self.w, self.y0 / self.h, self.bw / self.w, self.bh / self.h
+
+    def layer(self, t: float) -> tuple[np.ndarray, np.ndarray]:
+        """The HUD alone → (premultiplied BGR, alpha): drawn on black and on white, the difference is the matte
+        (for a tool that composites it itself, e.g. pivision over its own HUD)."""
+        black = np.zeros((self.h, self.w, 3), np.uint8)
+        white = np.full((self.h, self.w, 3), 255, np.uint8)
+        self.draw(black, t)
+        self.draw(white, t)
+        alpha = np.clip(255 - (white.astype(np.int16) - black).mean(axis=2), 0, 255).astype(np.uint8)
+        return black, alpha
+
     def draw(self, frame: np.ndarray, t: float) -> np.ndarray:
-        roi = frame[self.y0:]
-        cv2.addWeighted(roi, 0.35, np.zeros_like(roi), 0.65, 0, dst=roi)
-        p = max(4, int(self.ph * 0.05))
-        top = int(self.ph * 0.2)
-        body = self.ph - top - p
+        roi = frame[self.y0:self.y0 + self.bh, self.x0:self.x0 + self.bw]
+        cv2.addWeighted(roi, 0.3, np.zeros_like(roi), 0.7, 0, dst=roi)
+        cv2.rectangle(roi, (0, 0), (self.bw - 1, self.bh - 1), (90, 90, 90), 1)
+        p = max(6, int(self.bh * 0.05))
+        top = p + self.small.size + p
+        body = self.bh - top - p
         texts: list[tuple[tuple[int, int], str, tuple, ImageFont.ImageFont]] = []
-        self._tract(roi, t, p, top, body)
-        c2 = 2 * p + body
-        c3 = c2 + int((self.w - c2) * 0.6)
-        self._ticker(roi, t, c2, top, c3 - c2 - p, int(body * 0.45), texts)
-        self._pitch(roi, t, c2, top + int(body * 0.5), c3 - c2 - p, body - int(body * 0.5), texts)
-        self._bars(roi, t, c3, top, self.w - c3 - p, body, texts)
-        texts.append(((p, int(p * 0.5)), self.d.title, DIM, self.small))
+        texts.append(((p, p), f"{self.d.title}  ·  {self.part.upper()}", DIM, self.small))
+        if self.part == "mouth":
+            side = min(body, int(self.bw * 0.45))
+            self._tract(roi, t, p, top, side)
+            bx = 2 * p + side
+            self._bars(roi, t, bx, top, self.bw - bx - p, body, texts)
+        else:
+            tick = int(body * 0.42)
+            self._ticker(roi, t, p, top + self.small.size, self.bw - 2 * p, tick - self.small.size, texts)
+            self._pitch(roi, t, p, top + tick + p, self.bw - 2 * p, body - tick - p, texts)
         self._text(roi, texts)
         return frame
 

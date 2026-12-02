@@ -58,8 +58,10 @@ def run(
     density: Annotated[Optional[float], typer.Option("--density", help="How much gets drawn (0-3).")] = None,
     hallucination: Annotated[Optional[float], typer.Option("--hallucination", help="0 sane, 1 detect everything.")] = None,
     palette: Annotated[Optional[str], typer.Option("--palette", help="debug, terminal, corporate, error (default: the layout picks).")] = None,
-    reserve_bottom: Annotated[Optional[float], typer.Option("--reserve-bottom", hidden=True,
-                                                           help="Bottom share kept free of HUD panels (xenolalia's HUD).")] = None,
+    overlay: Annotated[Optional[str], typer.Option("--overlay", hidden=True,
+                                                   help="Another tool's HUD layer (colour | alpha video), drawn over ours.")] = None,
+    reserve: Annotated[Optional[str], typer.Option("--reserve", hidden=True,
+                                                   help="x,y,w,h (shares): another tool's HUD box (xenolalia's).")] = None,
     layout: Annotated[Optional[str], typer.Option("--layout", help="seed (a new HUD layout per run) or fixed.")] = None,
     only: Annotated[Optional[str], typer.Option("--only", help="Comma list of modules to run.")] = None,
     off: Annotated[Optional[str], typer.Option("--off", help="Comma list of modules to disable.")] = None,
@@ -78,7 +80,7 @@ def run(
     try:
         cfg = load_config(
             preset, format=format, ratio=ratio, reframe=reframe, fps=fps, trim=trim, draft=draft, seed=seed,
-            keep_intermediates=keep, cache=use_cache, density=density, hallucination=hallucination, palette=palette, layout=layout, reserve_bottom=reserve_bottom,
+            keep_intermediates=keep, cache=use_cache, density=density, hallucination=hallucination, palette=palette, layout=layout, overlay=overlay, reserve=None if reserve is None else tuple(float(v) for v in reserve.split(",")),
             only=_csv(only), off=_csv(off), glitch_intensity=glitch_intensity, glitch_overlay=glitch_overlay, glitch_audio=glitch_audio, glitch_chaos=glitch_chaos,
             feedback=feedback, feedback_mode=feedback_mode, echo=echo, generations=generations, anchor=anchor,
             glitch_step=None if glitch_step is None else ([] if glitch_step == "none" else _csv(glitch_step)),

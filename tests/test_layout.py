@@ -75,27 +75,27 @@ def test_config_layout():
         load_config(layout="random-ish")
 
 
-def test_reserved_bottom_stays_free():
-    lay = Layout(slots={"stats": "bl", "ticker": "br", "histogram": "bc"}, chrome={"rulers"})
-    r = Renderer((1080, 1350), layout=lay, reserve_bottom=0.2)
+def test_reserved_box_stays_free():
+    lay = Layout(slots={"stats": "bl", "ticker": "br", "histogram": "tl"}, chrome={"rulers"})
+    box = (0.035, 0.765, 0.38, 0.2)  # bottom-left, like xenolalia's HUD
+    r = Renderer((1080, 1350), layout=lay, reserve=box)
     res = _results()
-    res["yolo"].append(Obs("yolo", label="legend", conf=0.5, box=(100, 1200, 300, 1300), track_id=13))  # in the strip
-    res["corners"] = [Obs("corners", points=np.array([[50.0, 100.0], [60.0, 1300.0]]))]
+    res["yolo"].append(Obs("yolo", label="legend", conf=0.5, box=(100, 1100, 300, 1250), track_id=13))  # in the box
+    res["corners"] = [Obs("corners", points=np.array([[500.0, 100.0], [100.0, 1150.0]]))]
     ctx = FrameCtx(idx=3, t=0.1, fps=30, n_frames=30, out_size=(1080, 1350), scale=1.0, density=1.2, hallucination=0.0,
                    rng=np.random.default_rng(0))
     _, alpha = r.hud(res, ctx, {"yolo": 1.0}, {})
-    floor = 1350 - int(0.2 * 1350)
-    assert alpha[:floor].any() and not alpha[floor:].any()  # panels, tags, rulers: all above
+    x0, y0, x1, y1 = r.box
+    assert alpha.any() and not alpha[y0:y1, x0:x1].any()  # nothing of ours in their box
     kept = r.above(res)
     assert [o.label for o in kept["yolo"]] == ["person"] and len(kept["corners"][0].points) == 1
-
 
 def test_panels_stay_out_of_the_middle():
 
     for s in range(40):
         lay = draw_layout(np.random.default_rng(s))
         assert set(lay.slots.values()) <= {"tl", "tr", "bl", "br"}
-        r = Renderer((1080, 1350), layout=lay, reserve_bottom=0.18)
+        r = Renderer((1080, 1350), layout=lay, reserve=(0.6, 0.035, 0.38, 0.2))  # a box top-right
         spots = []
         real = Renderer._place
 
@@ -108,16 +108,17 @@ def test_panels_stay_out_of_the_middle():
         first = spots[: len(spots) // 2]
         for n, x, y, w, h in first:
             assert x + w <= 0.4 * 1080 + 1 or x >= 0.6 * 1080 - 1, (s, n, x, w)  # hugs a side: the middle fifth stays clear
-            assert y + h <= 1350 - int(0.18 * 1350)
+            bx0, by0, bx1, by1 = r.box
+            assert x + w <= bx0 or x >= bx1 or y + h <= by0 or y >= by1, (s, n)  # not on their box
         for i, a in enumerate(first):  # no two panels overlap
             for b in first[i + 1:]:
                 assert a[1] + a[3] <= b[1] or b[1] + b[3] <= a[1] or a[2] + a[4] <= b[2] or b[2] + b[4] <= a[2], (s, a, b)
 
 
-def test_without_one():
-    from pivision.render.layout import without_one
+def test_keep_two():
+    from pivision.render.layout import keep
 
-    lay = draw_layout(np.random.default_rng(2))
-    fewer = without_one(lay, np.random.default_rng(0))
-    assert len(fewer.slots) == len(lay.slots) - 1 and set(fewer.slots) < set(lay.slots)
-    assert without_one(Layout(slots={"stats": "tl"}), np.random.default_rng(0)).slots == {"stats": "tl"}
+    lay = Layout(slots={"stats": "tl", "ticker": "bl", "palette": "tr", "histogram": "br"}, chrome={"timecode", "rulers"})
+    two = keep(lay, 2, np.random.default_rng(0))
+    assert len(two.slots) == 2 and set(two.slots) < set(lay.slots) and two.chrome == {"rulers"}
+    assert keep(Layout(slots={"stats": "tl"}), 2, np.random.default_rng(0)).slots == {"stats": "tl"}

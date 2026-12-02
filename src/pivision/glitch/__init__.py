@@ -65,7 +65,7 @@ def _lighter(events: Events, k: float, rng: np.random.Generator) -> Events:
 def apply(
     render: Path, hud: Path, output: Path, work: Path, *, steps: list[str], signals: Signals,
     audio: Path | None, fps: float, size: tuple[int, int], intensity: float, top_glitch: float, crf: int,
-    audio_glitch: float = 1.0, chaos_rng: np.random.Generator | None = None,
+    audio_glitch: float = 1.0, chaos_rng: np.random.Generator | None = None, overlay: Path | None = None,
     rng: np.random.Generator, status: Callable[[str], None] = lambda s: None,
 ) -> dict:
     """`chaos_rng`: --glitch-chaos, the visual glitch follows an intensity curve jumping between 0 and
@@ -118,6 +118,9 @@ def apply(
     dur = n / fps + 1
     base_frames = read_frames(base_src, width=w, height=h, fps=fps, duration=dur, input_args=base_args, tolerant=True)
     hud_frames = read_frames(hud, width=2 * w, height=h, fps=fps, duration=dur)
+    # another tool's HUD (packed like ours: colour | alpha), on top of ours, under the light global glitch
+    over_frames = read_frames(overlay, width=2 * w, height=h, fps=fps, duration=dur) if overlay else None
+    over = None
     comp_path = work / "top_clean.m4v"
     last = np.zeros((h, w, 3), np.uint8)
     if top:  # straight into the MPEG-4 encoder for the light global glitch
@@ -129,9 +132,16 @@ def apply(
             last = next(base_frames, last)  # corrupted streams may decode short: hold the last frame
             frame = video.chroma_abuse(last, events.at(i, intensity) * float(events.load[i]) ** 2) if chroma else last
             packed = next(hud_frames)
-            writer.write(composite(frame, packed[:, :w], packed[:, w:, 1]))
+            out = composite(frame, packed[:, :w], packed[:, w:, 1])
+            if over_frames is not None:
+                over = next(over_frames, over)
+                if over is not None:
+                    out = composite(out, over[:, :w], over[:, w:, 1])
+            writer.write(out)
     base_frames.close()
     hud_frames.close()
+    if over_frames is not None:
+        over_frames.close()
     if not top:
         status("done")
         return report

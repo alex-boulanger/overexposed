@@ -29,7 +29,8 @@ class Config(BaseModel, extra="forbid"):
     density: float = Field(1.0, ge=0, le=3, description="how much gets drawn")
     hallucination: float = Field(0.0, ge=0, le=1, description="0 = sane thresholds, 1 = report everything")
     palette: str | None = None  # None: the layout picks (the debug palette with --layout fixed)
-    reserve_bottom: float = Field(0.0, ge=0, le=0.5, description="bottom share kept free of HUD panels (another HUD lives there)")
+    reserve: tuple[float, float, float, float] | None = None  # x, y, w, h (shares): another tool's HUD box
+    overlay: str | None = None  # another tool's HUD layer (packed colour | alpha video), drawn over ours
     layout: str = "seed"  # "seed": every run (and generation) draws its own HUD layout; "fixed": the classic one
     analysis_size: int = Field(640, ge=160, le=1920, description="long side (px) frames are analyzed at")
     modules: dict[str, dict[str, Any]] = {}
