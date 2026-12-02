@@ -27,6 +27,24 @@ def genloss(src: Path, work: Path, *, passes: int, size: tuple[int, int]) -> Pat
     return cur
 
 
+def blend_by(clean: Path, lossy: Path, weight: np.ndarray, out: Path, *, fps: float, size: tuple[int, int]) -> Path:
+    """Per frame: clean·(1-w) + lossy·w (lossless). Lets a whole-video effect follow a per-frame curve."""
+    from pivision.ffmpeg import VideoWriter, read_frames
+
+    w, h = size
+    dur = len(weight) / fps + 1
+    a = read_frames(clean, width=w, height=h, fps=fps, duration=dur)
+    b = read_frames(lossy, width=w, height=h, fps=fps, duration=dur)
+    with VideoWriter(out, width=w, height=h, fps=fps, codec_args=["-c:v", "ffv1", "-level", "3", "-pix_fmt", "bgr0"]) as wr:
+        last_a = last_b = np.zeros((h, w, 3), np.uint8)
+        for k in weight:
+            last_a, last_b = next(a, last_a), next(b, last_b)
+            wr.write(last_a if k <= 0 else last_b if k >= 1 else cv2.addWeighted(last_a, 1 - k, last_b, k, 0))
+    a.close()
+    b.close()
+    return out
+
+
 def m4v_args(fps: float, keyframes: list[int]) -> list[str]:
     """Raw MPEG-4 Part 2: no B-frames, no automatic keyframes, I-frames exactly at `keyframes`."""
     # aim a quarter frame early so rounding never pushes the I-frame to k+1
@@ -74,7 +92,8 @@ def datamosh(vops: list[bytes], events: Events) -> tuple[list[bytes], dict]:
     return out, {"dropped": dropped, "bloomed": bloomed}
 
 
-def corrupt_bytes(vops: list[bytes], load: np.ndarray, intensity: float, rng: np.random.Generator) -> tuple[list[bytes], int]:
+def corrupt_bytes(vops: list[bytes], load: np.ndarray, intensity: float | np.ndarray,
+                  rng: np.random.Generator) -> tuple[list[bytes], int]:
     """Overwrite random payload bytes; rate grows with the frame's information load. Frame 0 is spared."""
     out = list(vops)
     total = 0
@@ -83,7 +102,8 @@ def corrupt_bytes(vops: list[bytes], load: np.ndarray, intensity: float, rng: np
         payload = len(v) - 8  # keep start code + VOP header
         if payload <= 0:
             continue
-        rate = 4e-5 * intensity * (0.2 + float(load[min(i, len(load) - 1)]))
+        k = float(intensity[min(i, len(intensity) - 1)]) if isinstance(intensity, np.ndarray) else intensity
+        rate = 4e-5 * k * (0.2 + float(load[min(i, len(load) - 1)]))
         n = rng.poisson(rate * payload)
         for pos in rng.integers(8, len(v), size=n):
             v[pos] = int(rng.integers(2, 256))  # never 0x00/0x01: no fake start codes

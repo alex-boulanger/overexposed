@@ -20,7 +20,7 @@ from rich.progress import BarColumn, MofNCompleteColumn, Progress, TextColumn, T
 
 from exovox import mix, render, synth
 from exovox.compose import CHOIR, VOICES, compose
-from pivision.reframe import Format, output_size
+from overexposed.reframe import Format, output_size
 
 OUTPUT_DIR = Path("output")
 INPUT_DIR = Path("input")  # pivision's input: --to-input drops the result there for datamoshing
@@ -43,7 +43,7 @@ def main(
     name: Annotated[Optional[str], typer.Option("--name", help="Output file stem.")] = None,
 ) -> None:
     """Compose, sing (Chimera), mix, render (GLSL) and encode one piece."""
-    from pivision.ffmpeg import VideoWriter, require_ffmpeg
+    from overexposed.media import VideoWriter, require_ffmpeg
 
     t_start = time.perf_counter()
     try:

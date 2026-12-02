@@ -1,45 +1,20 @@
-"""Render each voice with Chimera (our crate over the Chimera engine): humans via exovox-singer (any body
-blend, any voice source), creatures via exovox-creatures."""
+"""Render each voice with Chimera (our crate over the Chimera engine): humans via chimera-singer (any body
+blend, any voice source), creatures via chimera-creatures."""
 
 from __future__ import annotations
 
 import json
-import shutil
-import subprocess
 from pathlib import Path
 
 import numpy as np
 import soundfile as sf
 
 from exovox.compose import Part, Piece, Singer, hz
+from overexposed.chimera import CREATURES, FS, SINGER, SynthError, ensure_binaries, fit as _fit  # noqa: F401
+from overexposed.chimera import resample as _resample
+from overexposed.chimera import run as _run
 
-ROOT = Path(__file__).resolve().parents[2]
-CHIMERA_DIR = ROOT / "vendor" / "chimera"
-CREATURES_DIR = ROOT / "crates" / "exovox-creatures"
-CREATURES = CREATURES_DIR / "target" / "release" / "exovox-creatures"
-SINGER = CREATURES_DIR / "target" / "release" / "exovox-singer"
-FS = 48000
 T0 = 0.3  # lead-in before the first beat
-
-
-class SynthError(RuntimeError):
-    pass
-
-
-def _run(cmd: list[str], cwd: Path | None = None) -> None:
-    out = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
-    if out.returncode:
-        raise SynthError(f"{Path(cmd[0]).name} failed: {(out.stderr or out.stdout).strip()[-800:]}")
-
-
-def ensure_binaries() -> None:
-    """Build the renderers on first use (needs cargo)."""
-    if not (CHIMERA_DIR / "Cargo.toml").exists():
-        raise SynthError(f"Chimera missing: clone https://github.com/jamesondh/chimera-vocal-synth into {CHIMERA_DIR}")
-    if shutil.which("cargo"):  # incremental: a no-op when up to date, rebuilds after a source change
-        _run(["cargo", "build", "--release", "-q"], cwd=CREATURES_DIR)
-    elif not (CREATURES.exists() and SINGER.exists()):
-        raise SynthError("cargo not found: install Rust (https://rustup.rs) to build Chimera")
 
 
 def human(name: str, part: Part, piece: Piece, work: Path, length: int, who: Singer,
@@ -104,14 +79,3 @@ def creature(voice: str, cid: str, part: Part, work: Path, length: int, params: 
         raw = json.loads((work / f"{voice}.tele.json").read_text())
         tele = {"keys": raw["keys"], "frames": np.asarray(raw["frames"], float)}
     return _fit(x, length), tele
-
-
-def _resample(frames: np.ndarray, rate: float, to: float, seconds: float) -> np.ndarray:
-    """Linear resample of (n, k) tracks to `to` Hz over `seconds` (holding the last value)."""
-    t_src = np.arange(len(frames)) / rate
-    t_dst = np.arange(int(round(seconds * to))) / to
-    return np.stack([np.interp(t_dst, t_src, frames[:, j]) for j in range(frames.shape[1])], axis=1)
-
-
-def _fit(x: np.ndarray, n: int) -> np.ndarray:
-    return x[:n] if len(x) >= n else np.pad(x, (0, n - len(x)))

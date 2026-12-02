@@ -1,4 +1,4 @@
-//! exovox-singer <score.json> <out.wav> [<artic.json>]
+//! chimera-singer <score.json> <out.wav> [<artic.json>]
 //!
 //! A sung melody on a Chimera human voice whose anatomy and source are free parameters (the stock
 //! `chimera render notes` only knows three bodies and one source setting):
@@ -58,11 +58,11 @@ fn vib() -> f64 {
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     if a.len() != 3 && a.len() != 4 {
-        eprintln!("usage: exovox-singer <score.json> <out.wav> [<artic.json>]");
+        eprintln!("usage: chimera-singer <score.json> <out.wav> [<artic.json>]");
         std::process::exit(2);
     }
     if let Err(e) = run(&a[1], &a[2], a.get(3).map(String::as_str)) {
-        eprintln!("exovox-singer: {e}");
+        eprintln!("chimera-singer: {e}");
         std::process::exit(1);
     }
 }

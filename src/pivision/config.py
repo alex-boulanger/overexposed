@@ -28,18 +28,27 @@ class Config(BaseModel, extra="forbid"):
     cache: bool = True  # reuse analysis results when only the look changes
     density: float = Field(1.0, ge=0, le=3, description="how much gets drawn")
     hallucination: float = Field(0.0, ge=0, le=1, description="0 = sane thresholds, 1 = report everything")
-    palette: str = "debug"
+    palette: str | None = None  # None: the layout picks (the debug palette with --layout fixed)
+    layout: str = "seed"  # "seed": every run (and generation) draws its own HUD layout; "fixed": the classic one
     analysis_size: int = Field(640, ge=160, le=1920, description="long side (px) frames are analyzed at")
     modules: dict[str, dict[str, Any]] = {}
     glitch: list[str] = ["genloss", "datamosh", "bytes", "chroma", "audio"]
     intensity: float = Field(0.5, ge=0, le=1, description="glitch strength")
     top_glitch: float = Field(0.25, ge=0, le=1, description="light glitch over image+HUD, relative to intensity")
     audio_glitch: float = Field(1.0, ge=0, le=1, description="audio glitch, relative to intensity (0 = clean audio)")
+    chaos_visual: bool = False  # the visual glitch jumps between 0 and intensity over the clip
     feedback: float = Field(0.0, ge=0, le=0.95, description="previous composite fed into the next frame")
     feedback_mode: str = "zoom"
     echo: float = Field(0.0, ge=0, le=0.9, description="previous composite mixed into what the analyzers see")
     generations: int = Field(1, ge=1, le=8, description="glitched output re-processed as input")
     anchor: float = Field(0.15, ge=0.05, le=1, description="source share always mixed back in (never disappears)")
+
+    @field_validator("layout")
+    @classmethod
+    def _layout(cls, v: str) -> str:
+        if v not in ("seed", "fixed"):
+            raise ValueError(f"unknown layout '{v}' (seed, fixed)")
+        return v
 
     @field_validator("feedback_mode")
     @classmethod
@@ -71,10 +80,10 @@ class Config(BaseModel, extra="forbid"):
 
     @field_validator("palette")
     @classmethod
-    def _palette(cls, v: str) -> str:
+    def _palette(cls, v: str | None) -> str | None:
         from pivision.render.palette import SCHEMES
 
-        if v not in SCHEMES:
+        if v is not None and v not in SCHEMES:
             raise ValueError(f"unknown palette '{v}' (available: {', '.join(SCHEMES)})")
         return v
 

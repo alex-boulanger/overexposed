@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import colorsys
 import zlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 Color = tuple[int, int, int]
 
@@ -23,14 +23,31 @@ class Scheme:
     err: Color
     bg: Color
     rainbow: bool  # per-label hues instead of `accent`
+    shift: float = 0.0  # hue rotation (0..1) of every colour but white/grey and the error red
 
     def label(self, name: str) -> Color:
         if not self.rainbow:
             return self.accent
-        return _hsv(zlib.crc32(name.encode()) / 2**32, 0.85, 1.0)
+        return _hsv(zlib.crc32(name.encode()) / 2**32 + self.shift, 0.85, 1.0)
 
     def hue(self, h: float) -> Color:
-        return _hsv(h) if self.rainbow else self.accent
+        return _hsv(h + self.shift) if self.rainbow else self.accent
+
+    def rotated(self, shift: float) -> Scheme:
+        if not shift:
+            return self
+        rot = lambda c: _rotate(c, shift)  # noqa: E731
+        return replace(self, fg=rot(self.fg), accent=rot(self.accent), dim=rot(self.dim), warn=rot(self.warn),
+                       bg=rot(self.bg), shift=shift)
+
+
+def _rotate(c: Color, shift: float) -> Color:
+    b, g, r = (v / 255 for v in c)
+    h, s, v = colorsys.rgb_to_hsv(r, g, b)
+    if s < 0.05:  # white / grey / black stay
+        return c
+    r, g, b = colorsys.hsv_to_rgb((h + shift) % 1.0, s, v)
+    return int(b * 255), int(g * 255), int(r * 255)
 
 
 SCHEMES: dict[str, Scheme] = {

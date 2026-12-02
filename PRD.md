@@ -42,12 +42,13 @@ Lives in the `overexposed` repo next to pivision; its output can be fed to pivis
 src/exovox/
 ├── cli.py            # uv run exovox --seed 42
 ├── compose.py        # seeded scale, language, singers, call-and-response
-├── synth.py          # Chimera: humans via exovox-singer, creatures via exovox-creatures
+├── synth.py          # Chimera: humans via chimera-singer, creatures via chimera-creatures (from overexposed.chimera)
 ├── mix.py            # panning, reverb, loop wrap, per-voice envelopes
 ├── render.py         # ModernGL offline render
 └── shaders/
     └── choir.glsl
-crates/exovox-creatures/  # Rust on the chimera crate: exovox-creatures (creature score → WAV), exovox-singer (any body blend + voice source)
+crates/chimera-tools/     # Rust on the chimera crate, shared: chimera-creatures (creature score → WAV), chimera-singer (any body blend + voice source), chimera-speaker (timed speech, measured pitch: xenolalia)
+src/overexposed/          # shared lib: chimera (binaries, Singer), audio (LUFS), ipa, hud (Chimera HUD), media (ffmpeg), reframe
 vendor/chimera/           # Chimera (MIT)
 output/
 ```

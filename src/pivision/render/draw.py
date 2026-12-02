@@ -12,14 +12,14 @@ FONT = cv2.FONT_HERSHEY_PLAIN
 
 def text(
     img: np.ndarray, s: str, org: tuple[int, int], color: Color, scale: float,
-    bg: Color | None = None, thick: int = 1, pad: int = 2,
+    bg: Color | None = None, thick: int = 1, pad: int = 2, font: int = FONT,
 ) -> tuple[int, int]:
     """Draw text with its baseline-left at `org`; returns (w, h) of the chip."""
-    (tw, th), base = cv2.getTextSize(s, FONT, scale, thick)
+    (tw, th), base = cv2.getTextSize(s, font, scale, thick)
     x, y = int(org[0]), int(org[1])
     if bg is not None:
         cv2.rectangle(img, (x - pad, y - th - pad), (x + tw + pad, y + base + pad), bg, -1)
-    cv2.putText(img, s, (x, y), FONT, scale, color, thick, cv2.LINE_AA)
+    cv2.putText(img, s, (x, y), font, scale, color, thick, cv2.LINE_AA)
     return tw + 2 * pad, th + base + 2 * pad
 
 

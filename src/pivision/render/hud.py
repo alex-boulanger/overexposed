@@ -10,13 +10,17 @@ from __future__ import annotations
 
 from collections import defaultdict, deque
 from dataclasses import dataclass
+from typing import Callable
 
 import cv2
 import numpy as np
 
 from pivision.analyze.base import FrameCtx, Obs
 from pivision.render import draw
+from pivision.render.layout import Layout, fixed
 from pivision.render.palette import SCHEMES, Scheme
+
+Panel = tuple[int, int, Callable[[np.ndarray, int, int], None]]  # (w, h, paint(img, x, y)): measured, then placed
 
 # COCO-17 skeleton
 SKELETON = [(15, 13), (13, 11), (16, 14), (14, 12), (11, 12), (5, 11), (6, 12), (5, 6), (5, 7), (6, 8),
@@ -41,11 +45,19 @@ def timecode(t: float) -> str:
 
 
 class Renderer:
-    def __init__(self, out_size: tuple[int, int], scheme: str = "debug", rng: np.random.Generator | None = None) -> None:
+    def __init__(self, out_size: tuple[int, int], scheme: str | None = "debug", rng: np.random.Generator | None = None,
+                 layout: Layout | None = None) -> None:
         self.rng = rng if rng is not None else np.random.default_rng(0)
         self.w, self.h = out_size
         self.u = min(self.w, self.h) / 1080  # ui scale: short side
-        self.pal: Scheme = SCHEMES[scheme]
+        self.lay = layout or fixed(scheme)
+        self.pal: Scheme = SCHEMES[self.lay.scheme].rotated(self.lay.hue)
+        self.font = self.lay.cv_font
+        probe = "ABCDEFGH0123456789"  # every font is sized to Hershey plain's width: the panels keep fitting
+        self.fnorm = cv2.getTextSize(probe, cv2.FONT_HERSHEY_PLAIN, 1, 1)[0][0] / cv2.getTextSize(probe, self.font, 1, 1)[0][0]
+        self.reserved: dict[str, int] = {}  # tallest each panel has been: stacks don't jitter
+        used = set(self.lay.slots.values())
+        self.timecode_at = next((a for a in ("tc", "bc", "tr", "tl", "br", "bl") if a not in used), "tc")
         self.trails: dict[int, deque] = defaultdict(lambda: deque(maxlen=40))
         self.last_seen: dict[int, int] = {}
         self.log: deque[tuple[str, tuple[int, int, int]]] = deque(maxlen=64)
@@ -57,10 +69,33 @@ class Renderer:
 
     # sizes
     def fs(self, k: float = 1.0) -> float:
-        return 1.15 * self.u * k
+        return 1.15 * self.u * k * self.lay.scale * self.fnorm
 
     def px(self, v: float) -> int:
         return max(1, int(round(v * self.u)))
+
+    def pk(self, v: float) -> int:
+        """Panel px: follows the layout's type scale."""
+        return self.px(v * self.lay.scale)
+
+    def t(self, img: np.ndarray, s: str, org: tuple[int, int], color, scale: float, **kw) -> tuple[int, int]:
+        return draw.text(img, s, org, color, scale, font=self.font, **kw)
+
+    def tw(self, s: str, scale: float) -> int:
+        return cv2.getTextSize(s, self.font, scale, 1)[0][0]
+
+    def case(self, s: str) -> str:
+        return s.upper() if self.lay.upper else s.lower()
+
+    def tag(self, o: Obs) -> str:
+        """An object's label in this layout's format (all real: class, confidence, track id)."""
+        tid, conf = o.track_id, o.conf
+        return {
+            "upper": f"{o.label.upper()} {conf:.2f}" + (f" #{tid:04d}" if tid is not None else ""),
+            "lower": f"{o.label.lower()} {conf:.0%}",
+            "hash": (f"#{tid} " if tid is not None else "") + f"{o.label.upper()} {conf:.3f}",
+            "hex": (f"0x{tid:04X} " if tid is not None else "") + f"{o.label[:4].upper()} {conf * 100:.0f}%",
+        }[self.lay.label]
 
     def base(self, frame: np.ndarray, results: dict[str, list[Obs]], ctx: FrameCtx) -> np.ndarray:
         glow = np.zeros_like(frame)
@@ -119,14 +154,40 @@ class Renderer:
         self._faces(img, get("faces"), ctx)
         self._skeletons(img, get("pose"), ctx)
 
-        self._stats_panel(img, results, ctx, timings)
-        self._palette(img, get("palette"))
-        self._histogram(img, get("stats"))
-        self._recognition_panel(img, get("clip"), get("cls"))
-        if minimap is not None:
-            self._minimap(img, minimap)
-        self._ticker(img, ctx)
+        self._chrome(img, results, ctx)
+        panels = {
+            "stats": lambda: self._stats_panel(results, ctx, timings),
+            "minimap": lambda: self._minimap(minimap) if minimap is not None else None,
+            "palette": lambda: self._palette(get("palette")),
+            "recognition": lambda: self._recognition_panel(get("clip"), get("cls")),
+            "histogram": lambda: self._histogram(get("stats")),
+            "ticker": lambda: self._ticker(ctx),
+        }
+        placed = [(name, self.lay.slots[name], panels[name]()) for name in panels if name in self.lay.slots]
+        if "timecode" in self.lay.chrome:
+            placed.append(("timecode", self.timecode_at, self._timecode(ctx)))
+        self._place(img, placed)
         self._errors(img)
+
+    def _place(self, img: np.ndarray, placed: list[tuple[str, str, Panel | None]]) -> None:
+        """Panels sharing an anchor stack away from their corner/edge."""
+        m, gap = self.px(self.lay.margin), self.px(14)
+        top = dict.fromkeys(("tl", "tr", "tc"), m)
+        bottom = dict.fromkeys(("bl", "br", "bc"), self.h - m)
+        for name, anchor, panel in placed:
+            if panel is None:
+                continue
+            w, h, paint = panel
+            hr = self.reserved[name] = max(self.reserved.get(name, 0), h)
+            x = {"l": m, "r": self.w - m - w, "c": (self.w - w) // 2}[anchor[1]]
+            if anchor[0] == "t":
+                y = top[anchor]
+                top[anchor] += hr + gap
+            else:
+                bottom[anchor] -= hr
+                y = bottom[anchor] + hr - h
+                bottom[anchor] -= gap
+            paint(img, int(x), int(y))
 
     # ── additive layers ────────────────────────────────────────────────
     def _edges(self, glow: np.ndarray, obs: list[Obs]) -> None:
@@ -189,7 +250,7 @@ class Renderer:
             for i, (x, y) in enumerate(o.points):
                 draw.cross(img, x, y, self.px(5), self.pal.fg)
                 if i % every == 0:
-                    draw.text(img, f"{x:.0f},{y:.0f}", (int(x) + self.px(6), int(y) - self.px(4)), self.pal.fg, self.fs(0.7))
+                    self.t(img, f"{x:.0f},{y:.0f}", (int(x) + self.px(6), int(y) - self.px(4)), self.pal.fg, self.fs(0.7))
 
     def _flow_arrows(self, img: np.ndarray, obs: list[Obs], ctx: FrameCtx) -> None:
         step = max(self.px(14), int(self.px(54) / max(ctx.density, 0.1)))
@@ -206,20 +267,50 @@ class Renderer:
                     c = self.pal.hue(np.arctan2(dy, dx) / (2 * np.pi))
                     cv2.arrowedLine(img, (x, y), (int(x + dx * gain), int(y + dy * gain)), c, 1, cv2.LINE_AA, tipLength=0.3)
 
+    def _box(self, img: np.ndarray, x1: float, y1: float, x2: float, y2: float, c, t: int) -> None:
+        style = self.lay.boxes
+        if style == "bracket":
+            draw.bracket(img, x1, y1, x2, y2, c, t)
+        elif style in ("rect", "callout"):
+            cv2.rectangle(img, (int(x1), int(y1)), (int(x2), int(y2)), c, t if style == "rect" else 1)
+        elif style == "cross":  # the box's extent as a crosshair through its centre
+            cx, cy = int((x1 + x2) / 2), int((y1 + y2) / 2)
+            cv2.line(img, (int(x1), cy), (int(x2), cy), c, 1, cv2.LINE_AA)
+            cv2.line(img, (cx, int(y1)), (cx, int(y2)), c, 1, cv2.LINE_AA)
+            for x, y in ((int(x1), cy), (int(x2), cy), (cx, int(y1)), (cx, int(y2))):
+                draw.cross(img, x, y, self.px(6), c, t)
+        else:  # dots: the four corners
+            r = self.px(4)
+            for x, y in ((x1, y1), (x2, y1), (x1, y2), (x2, y2)):
+                cv2.rectangle(img, (int(x) - r, int(y) - r), (int(x) + r, int(y) + r), c, -1)
+
+    def _label(self, img: np.ndarray, s: str, x1: float, y1: float, x2: float, y2: float, c) -> int:
+        """The box's tag where the layout puts it → y of the line under it (for detail lines)."""
+        scale = self.fs(1.1)
+        if self.lay.boxes == "callout":  # out to the nearest side margin, on a leader line
+            m = self.px(self.lay.margin)
+            left = (x1 + x2) / 2 < self.w / 2
+            lx = m if left else self.w - m - self.tw(s, scale)
+            ly = int(np.clip(y1, self.px(30), self.h - self.px(30)))
+            cv2.line(img, (int(x1 if left else x2), int(y1)), (int(lx + (self.tw(s, scale) if left else 0)), ly), c, 1, cv2.LINE_AA)
+            self.t(img, s, (int(lx), ly), (0, 0, 0), scale, bg=c, thick=self.px(1))
+            return int(y1)
+        y = {"above": y1 - self.px(6), "inside": y1 + self.px(20), "below": y2 + self.px(20)}[self.lay.label_at]
+        self.t(img, s, (int(x1), int(y)), (0, 0, 0), scale, bg=c, thick=self.px(1))
+        return int(y1 + (self.px(20) if self.lay.label_at == "inside" else 0))
+
     def _boxes(self, img: np.ndarray, obs: list[Obs], ctx: FrameCtx) -> None:
         t = self.px(3)
         area_total = self.w * self.h
         for o in obs:
             x1, y1, x2, y2 = o.box
             c = self.color(o)
-            draw.bracket(img, x1, y1, x2, y2, c, t)
+            self._box(img, x1, y1, x2, y2, c, t)
             if o.points is not None:
                 cv2.polylines(img, [o.points.astype(np.int32)], True, c, 1, cv2.LINE_AA)
-            cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
-            draw.cross(img, cx, cy, self.px(8), c)
-
-            head = f"{o.label.upper()} {o.conf:.2f}" + (f" #{o.track_id:04d}" if o.track_id is not None else "")
-            _, hh = draw.text(img, head, (int(x1), int(y1) - self.px(6)), (0, 0, 0), self.fs(1.1), bg=c, thick=self.px(1))
+            if self.lay.boxes != "cross":
+                draw.cross(img, (x1 + x2) / 2, (y1 + y2) / 2, self.px(8), c)
+            yd = self._label(img, self.tag(o), x1, y1, x2, y2, c)
             if ctx.density >= 1.0:
                 area = (x2 - x1) * (y2 - y1)
                 lines = [
@@ -228,7 +319,7 @@ class Renderer:
                     f"area={area:.0f}px2 ({100 * area / area_total:.2f}%)",
                 ]
                 for i, line in enumerate(lines):
-                    draw.text(img, line, (int(x1) + self.px(4), int(y1) + self.px(16) * (i + 1)), c, self.fs(0.8))
+                    self.t(img, line, (int(x1) + self.px(4), yd + self.px(16) * (i + 1)), c, self.fs(0.8))
 
             if o.track_id is not None:
                 trail = self.trails[o.track_id]
@@ -248,7 +339,7 @@ class Renderer:
                     x, y = int(x), int(y)
                     cv2.rectangle(img, (x - r, y - r), (x + r, y + r), self.pal.fg, -1)
                     if ctx.density >= 1.0:
-                        draw.text(img, f"{JOINTS[i]} {cf:.2f}", (x + self.px(8), y + self.px(4)), self.pal.fg, self.fs(0.7))
+                        self.t(img, f"{JOINTS[i]} {cf:.2f}", (x + self.px(8), y + self.px(4)), self.pal.fg, self.fs(0.7))
 
     def _yoloe(self, img: np.ndarray, obs: list[Obs], ctx: FrameCtx) -> None:
         """Open-vocabulary boxes: hairline rectangle + tag."""
@@ -256,7 +347,7 @@ class Renderer:
             x1, y1, x2, y2 = map(int, o.box)
             c = self.color(o)
             cv2.rectangle(img, (x1, y1), (x2, y2), c, 1)
-            draw.text(img, f"{o.label} {o.conf:.2f}", (x1 + self.px(3), y2 - self.px(5)), c, self.fs(0.85), bg=self.pal.bg)
+            self.t(img, f"{o.label} {o.conf:.2f}", (x1 + self.px(3), y2 - self.px(5)), c, self.fs(0.85), bg=self.pal.bg)
 
     def _box_labels(self, img: np.ndarray, obs: list[Obs], ctx: FrameCtx) -> None:
         """Classifier top-k stacked under each box it looked at."""
@@ -266,24 +357,55 @@ class Renderer:
                 continue
             x1, _, _, y2 = o.box
             c = self.pal.label(o.data["of"])
-            draw.text(img, f"CLS({o.data['of']})", (int(x1), int(y2) + lh), c, self.fs(0.75), bg=self.pal.bg)
+            self.t(img, f"CLS({o.data['of']})", (int(x1), int(y2) + lh), c, self.fs(0.75), bg=self.pal.bg)
             for i, (name, p) in enumerate(o.data["top"]):
-                draw.text(img, f"{p:.3f} {name}", (int(x1), int(y2) + lh * (i + 2)), self.pal.fg, self.fs(0.75), bg=self.pal.bg)
+                self.t(img, f"{p:.3f} {name}", (int(x1), int(y2) + lh * (i + 2)), self.pal.fg, self.fs(0.75), bg=self.pal.bg)
 
     def _faces(self, img: np.ndarray, obs: list[Obs], ctx: FrameCtx) -> None:
         r = self.px(2)
         for o in obs:
             x1, y1, x2, y2 = o.box
-            draw.bracket(img, x1, y1, x2, y2, self.pal.warn, self.px(2), frac=0.3)
-            draw.text(img, f"FACE {o.conf:.3f}", (int(x1), int(y1) - self.px(5)), (0, 0, 0), self.fs(0.85), bg=self.pal.warn)
+            self._box(img, x1, y1, x2, y2, self.pal.warn, self.px(2))
+            self.t(img, self.case(f"FACE {o.conf:.3f}"), (int(x1), int(y1) - self.px(5)), (0, 0, 0), self.fs(0.85), bg=self.pal.warn)
             for name, (x, y) in zip(FACE_LANDMARKS, o.points):
                 x, y = int(x), int(y)
                 cv2.rectangle(img, (x - r, y - r), (x + r, y + r), self.pal.warn, -1)
                 if ctx.density >= 1.2:
-                    draw.text(img, name, (x + self.px(5), y), self.pal.warn, self.fs(0.6))
+                    self.t(img, name, (x + self.px(5), y), self.pal.warn, self.fs(0.6))
 
     # ── chrome / panels ────────────────────────────────────────────────
-    def _stats_panel(self, img: np.ndarray, results: dict[str, list[Obs]], ctx: FrameCtx, timings: dict[str, float]) -> None:
+    def _chrome(self, img: np.ndarray, results: dict[str, list[Obs]], ctx: FrameCtx) -> None:
+        """Data chrome: pixel rulers on the edges, the centroid of everything detected."""
+        c = self.pal.dim
+        if "rulers" in self.lay.chrome:
+            step = 100 if self.w <= 1200 else 200
+            for x in range(0, self.w, step // 4):
+                big = x % step == 0
+                cv2.line(img, (x, 0), (x, self.px(14 if big else 6)), c, 1)
+                if big and x:
+                    self.t(img, str(x), (x + self.px(3), self.px(26)), c, self.fs(0.7))
+            for y in range(0, self.h, step // 4):
+                big = y % step == 0
+                cv2.line(img, (0, y), (self.px(14 if big else 6), y), c, 1)
+                if big and y:
+                    self.t(img, str(y), (self.px(18), y + self.px(4)), c, self.fs(0.7))
+        boxes = [o.box for k in ("yolo", "faces") for o in results.get(k, []) if o.box is not None]
+        if "centroid" in self.lay.chrome and boxes:
+            b = np.array(boxes, float)
+            area = np.maximum((b[:, 2] - b[:, 0]) * (b[:, 3] - b[:, 1]), 1)
+            cx = float(((b[:, 0] + b[:, 2]) / 2 * area).sum() / area.sum())
+            cy = float(((b[:, 1] + b[:, 3]) / 2 * area).sum() / area.sum())
+            cv2.line(img, (0, int(cy)), (self.w, int(cy)), self.pal.accent, 1)
+            cv2.line(img, (int(cx), 0), (int(cx), self.h), self.pal.accent, 1)
+            self.t(img, self.case(f"centroid {cx:.0f},{cy:.0f} n={len(boxes)}"), (int(cx) + self.px(6), int(cy) - self.px(6)),
+                   self.pal.accent, self.fs(0.9))
+
+    def _timecode(self, ctx: FrameCtx) -> Panel:
+        s, scale = f"{timecode(ctx.t)}  F{ctx.idx:05d}", self.fs(2.4)
+        (w, h), base = cv2.getTextSize(s, self.font, scale, self.px(2))
+        return w, h + base, lambda img, x, y: self.t(img, s, (x, y + h), self.pal.fg, scale, thick=self.px(2))
+
+    def _stats_panel(self, results: dict[str, list[Obs]], ctx: FrameCtx, timings: dict[str, float]) -> Panel:
         objs = results.get("yolo", [])
         st = results.get("stats", [Obs("stats")])[0].data if results.get("stats") else {}
         fl = results.get("flow", [Obs("flow")])[0].data if results.get("flow") else {}
@@ -314,40 +436,53 @@ class Renderer:
         if ctx.generations > 1:
             rows.append(("GENERATION", f"{ctx.generation + 1}/{ctx.generations}"))
         rows += [(f"t.{k}", f"{v:6.1f}ms") for k, v in timings.items()]
+        lh, pad = self.pk(19), self.pk(10)
+        w, h = self.pk(330), lh * len(rows) + 2 * pad
 
-        lh = self.px(19)
-        x, y = self.px(36), self.px(100)
-        draw.panel(img, x - self.px(10), y - self.px(22), self.px(330), lh * len(rows) + self.px(20), self.pal.bg)
-        for i, (k, v) in enumerate(rows):
-            yy = y + i * lh
-            draw.text(img, k, (x, yy), self.pal.dim, self.fs(1.0))
-            draw.text(img, v, (x + self.px(130), yy), self.pal.fg, self.fs(1.0))
+        def paint(img: np.ndarray, x: int, y: int) -> None:
+            draw.panel(img, x, y, w, h, self.pal.bg)
+            for i, (k, v) in enumerate(rows):
+                yy = y + pad + self.pk(14) + i * lh
+                self.t(img, self.case(k), (x + pad, yy), self.pal.dim, self.fs(1.0))
+                self.t(img, v, (x + pad + self.pk(130), yy), self.pal.fg, self.fs(1.0))
+        return w, h, paint
 
-    def _palette(self, img: np.ndarray, obs: list[Obs]) -> None:
-        for o in obs:
-            sw, sh = self.px(46), self.px(30)
-            x, y = self.w - self.px(36) - sw, self.px(420)
-            for col, share in zip(o.data["colors"], o.data["share"]):
+    def _palette(self, obs: list[Obs]) -> Panel | None:
+        if not obs:
+            return None
+        o = obs[0]
+        sw, sh, lw = self.pk(46), self.pk(30), self.pk(150)
+        n = len(o.data["colors"])
+        w, h = lw + sw, n * (sh + self.pk(6))
+
+        def paint(img: np.ndarray, x: int, y: int) -> None:
+            for i, (col, share) in enumerate(zip(o.data["colors"], o.data["share"])):
+                yy = y + i * (sh + self.pk(6))
                 bgr = tuple(int(v) for v in col)
-                cv2.rectangle(img, (x, y), (x + sw, y + sh), bgr, -1)
-                cv2.rectangle(img, (x, y), (x + sw, y + sh), self.pal.fg, 1)
+                cv2.rectangle(img, (x + lw, yy), (x + lw + sw, yy + sh), bgr, -1)
+                cv2.rectangle(img, (x + lw, yy), (x + lw + sw, yy + sh), self.pal.fg, 1)
                 hexs = f"#{bgr[2]:02X}{bgr[1]:02X}{bgr[0]:02X}"
-                draw.text(img, f"{hexs} {100 * share:4.1f}%", (x - self.px(150), y + self.px(20)), self.pal.fg, self.fs(0.95), bg=self.pal.bg)
-                y += sh + self.px(6)
+                self.t(img, self.case(f"{hexs} {100 * share:4.1f}%"), (x, yy + self.pk(20)), self.pal.fg, self.fs(0.95),
+                       bg=self.pal.bg)
+        return w, h, paint
 
-    def _histogram(self, img: np.ndarray, obs: list[Obs]) -> None:
-        for o in obs:
-            hist = o.data["hist"]
-            w, h = self.px(260), self.px(90)
-            x0, y0 = self.w - self.px(36) - w, self.h - self.px(80)
-            draw.panel(img, x0, y0 - h, w, h, self.pal.bg)
-            xs = np.linspace(x0, x0 + w, hist.shape[1]).astype(np.int32)
+    def _histogram(self, obs: list[Obs]) -> Panel | None:
+        if not obs:
+            return None
+        hist = obs[0].data["hist"]
+        w, hh, title = self.pk(260), self.pk(90), self.pk(18)
+
+        def paint(img: np.ndarray, x: int, y: int) -> None:
+            self.t(img, self.case("HIST.BGR"), (x, y + self.pk(12)), self.pal.dim, self.fs(0.8))
+            y0 = y + title + hh
+            draw.panel(img, x, y + title, w, hh, self.pal.bg)
+            xs = np.linspace(x, x + w, hist.shape[1]).astype(np.int32)
             for ch, col in zip(hist, ((255, 80, 80), (80, 255, 80), (80, 80, 255))):
-                pts = np.stack([xs, (y0 - ch * h).astype(np.int32)], axis=1)
+                pts = np.stack([xs, (y0 - ch * hh).astype(np.int32)], axis=1)
                 cv2.polylines(img, [pts], False, col, 1, cv2.LINE_AA)
-            draw.text(img, "HIST.BGR", (x0, y0 - h - self.px(6)), self.pal.dim, self.fs(0.8))
+        return w, title + hh, paint
 
-    def _recognition_panel(self, img: np.ndarray, clip: list[Obs], cls: list[Obs]) -> None:
+    def _recognition_panel(self, clip: list[Obs], cls: list[Obs]) -> Panel | None:
         """CLIP scene tags over the whole vocabulary + whole-frame ImageNet top-k, with score bars."""
         sections = []
         for o in clip:
@@ -356,32 +491,40 @@ class Renderer:
             if o.box is None:
                 sections.append(("CLS.FRAME / IMAGENET-1K", o.data["top"]))
         if not sections:
-            return
-        lh, w = self.px(18), self.px(300)
-        x, y = self.w - self.px(36) - w, self.px(700)
+            return None
+        lh, pad = self.pk(18), self.pk(8)
         rows = sum(len(r) + 1 for _, r in sections)
-        draw.panel(img, x - self.px(8), y - self.px(18), w + self.px(16), lh * rows + self.px(14), self.pal.bg)
-        for title, top in sections:
-            draw.text(img, title, (x, y), self.pal.dim, self.fs(0.8))
-            y += lh
-            peak = max(p for _, p in top) or 1.0
-            for name, p in top:
-                bw = int(self.px(90) * p / peak)
-                cv2.rectangle(img, (x, y - self.px(10)), (x + bw, y - self.px(2)), self.pal.label(name), -1)
-                draw.text(img, f"{p:.4f} {name}"[:34], (x + self.px(96), y), self.pal.fg, self.fs(0.8))
-                y += lh
+        w, h = self.pk(316), lh * rows + 2 * pad
 
-    def _minimap(self, img: np.ndarray, mm: Minimap) -> None:
+        def paint(img: np.ndarray, x: int, y: int) -> None:
+            draw.panel(img, x, y, w, h, self.pal.bg)
+            yy = y + pad + self.pk(12)
+            for title, top in sections:
+                self.t(img, self.case(title), (x + pad, yy), self.pal.dim, self.fs(0.8))
+                yy += lh
+                peak = max(p for _, p in top) or 1.0
+                for name, p in top:
+                    bw = int(self.pk(90) * p / peak)
+                    cv2.rectangle(img, (x + pad, yy - self.pk(10)), (x + pad + bw, yy - self.pk(2)), self.pal.label(name), -1)
+                    self.t(img, f"{p:.4f} {name}"[:34], (x + pad + self.pk(96), yy), self.pal.fg, self.fs(0.8))
+                    yy += lh
+        return w, h, paint
+
+    def _minimap(self, mm: Minimap) -> Panel:
         sw, sh = mm.src_size
-        w = self.px(240)
-        h = max(1, int(w * sh / sw))
-        x, y = self.w - self.px(36) - w, self.px(90)
-        img[y : y + h, x : x + w] = cv2.resize(mm.thumb, (w, h), interpolation=cv2.INTER_AREA)
-        cx, cy, cw, ch = mm.crop
-        k = w / sw
-        cv2.rectangle(img, (x + int(cx * k), y + int(cy * k)), (x + int((cx + cw) * k), y + int((cy + ch) * k)), self.pal.err, self.px(2))
-        cv2.rectangle(img, (x, y), (x + w, y + h), self.pal.fg, 1)
-        draw.text(img, f"SRC {sw}x{sh} CROP {cw}x{ch}+{cx}+{cy}", (x, y + h + self.px(16)), self.pal.fg, self.fs(0.8))
+        w = self.pk(240)
+        mh = max(1, int(w * sh / sw))
+
+        def paint(img: np.ndarray, x: int, y: int) -> None:
+            img[y : y + mh, x : x + w] = cv2.resize(mm.thumb, (w, mh), interpolation=cv2.INTER_AREA)
+            cx, cy, cw, ch = mm.crop
+            k = w / sw
+            cv2.rectangle(img, (x + int(cx * k), y + int(cy * k)), (x + int((cx + cw) * k), y + int((cy + ch) * k)),
+                          self.pal.err, self.px(2))
+            cv2.rectangle(img, (x, y), (x + w, y + mh), self.pal.fg, 1)
+            self.t(img, self.case(f"SRC {sw}x{sh} CROP {cw}x{ch}+{cx}+{cy}"), (x, y + mh + self.pk(16)), self.pal.fg,
+                   self.fs(0.8))
+        return w, mh + self.pk(22), paint
 
     # ── event log ──────────────────────────────────────────────────────
     def _events(self, results: dict[str, list[Obs]], ctx: FrameCtx, errors: dict[str, str]) -> None:
@@ -415,19 +558,24 @@ class Renderer:
             self.last_seen.pop(tid, None)
             self.trails.pop(tid, None)
 
-    def _ticker(self, img: np.ndarray, ctx: FrameCtx) -> None:
+    def _ticker(self, ctx: FrameCtx) -> Panel | None:
         n = max(3, int(9 * ctx.density))
         lines = list(self.log)[-n:]
-        lh = self.px(19)
-        x, y = self.px(36), self.h - self.px(60) - lh * (len(lines) - 1)
-        draw.panel(img, x - self.px(10), y - self.px(20), self.px(640), lh * len(lines) + self.px(12), self.pal.bg)
-        for i, (line, col) in enumerate(lines):
-            draw.text(img, line, (x, y + i * lh), col, self.fs(0.95))
+        if not lines:
+            return None
+        lh, pad = self.pk(19), self.pk(10)
+        w, h = self.pk(640), lh * len(lines) + 2 * pad
+
+        def paint(img: np.ndarray, x: int, y: int) -> None:
+            draw.panel(img, x, y, w, h, self.pal.bg)
+            for i, (line, col) in enumerate(lines):
+                self.t(img, line, (x + pad, y + pad + self.pk(14) + i * lh), col, self.fs(0.95))
+        return w, h, paint
 
     def _errors(self, img: np.ndarray) -> None:
         for name, msg in self._errors_now.items():
             x, y = self._error_pos[name]
-            draw.text(img, f" ERROR: {name} -> {msg[:60]} ", (x, y), (255, 255, 255), self.fs(1.4), bg=self.pal.err, thick=self.px(2), pad=self.px(8))
+            self.t(img, f" ERROR: {name} -> {msg[:60]} ", (x, y), (255, 255, 255), self.fs(1.4), bg=self.pal.err, thick=self.px(2), pad=self.px(8))
 
 
 def composite(base: np.ndarray, color: np.ndarray, alpha: np.ndarray) -> np.ndarray:

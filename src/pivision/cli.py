@@ -57,13 +57,15 @@ def run(
     use_cache: Annotated[Optional[bool], typer.Option("--cache/--no-cache", help="Reuse cached analysis.")] = None,
     density: Annotated[Optional[float], typer.Option("-d", "--density", help="How much gets drawn (0-3).")] = None,
     hallucination: Annotated[Optional[float], typer.Option("-H", "--hallucination", help="0 sane, 1 detect everything.")] = None,
-    palette: Annotated[Optional[str], typer.Option("--palette", help="debug, terminal, corporate, error.")] = None,
+    palette: Annotated[Optional[str], typer.Option("--palette", help="debug, terminal, corporate, error (default: the layout picks).")] = None,
+    layout: Annotated[Optional[str], typer.Option("-L", "--layout", help="seed (a new HUD layout per run) or fixed.")] = None,
     only: Annotated[Optional[str], typer.Option("--only", help="Comma list of modules to run.")] = None,
     off: Annotated[Optional[str], typer.Option("--off", help="Comma list of modules to disable.")] = None,
     glitch: Annotated[Optional[str], typer.Option("--glitch", help="Comma list of glitch steps, or 'none'.")] = None,
     intensity: Annotated[Optional[float], typer.Option("-i", "--intensity", help="Glitch strength (0-1).")] = None,
     top_glitch: Annotated[Optional[float], typer.Option("-t", "--top-glitch", help="Light glitch over image+HUD, relative (0-1).")] = None,
     audio_glitch: Annotated[Optional[float], typer.Option("-A", "--audio-glitch", help="Audio glitch, relative (0-1, 0 = clean).")] = None,
+    chaos_visual: Annotated[Optional[bool], typer.Option("--chaos-visual", help="Visual glitch jumps between 0 and -i.")] = None,
     feedback: Annotated[Optional[float], typer.Option("-f", "--feedback", help="Previous frame fed back into the image (0-0.95).")] = None,
     feedback_mode: Annotated[Optional[str], typer.Option("--feedback-mode", help="zoom, rotate, flow, none.")] = None,
     echo: Annotated[Optional[float], typer.Option("-e", "--echo", help="Previous frame mixed into what detectors see (0-0.9).")] = None,
@@ -74,8 +76,8 @@ def run(
     try:
         cfg = load_config(
             preset, format=format, ratio=ratio, reframe=reframe, fps=fps, trim=trim, draft=draft, seed=seed,
-            keep_intermediates=keep, cache=use_cache, density=density, hallucination=hallucination, palette=palette,
-            only=_csv(only), off=_csv(off), intensity=intensity, top_glitch=top_glitch, audio_glitch=audio_glitch,
+            keep_intermediates=keep, cache=use_cache, density=density, hallucination=hallucination, palette=palette, layout=layout,
+            only=_csv(only), off=_csv(off), intensity=intensity, top_glitch=top_glitch, audio_glitch=audio_glitch, chaos_visual=chaos_visual,
             feedback=feedback, feedback_mode=feedback_mode, echo=echo, generations=generations, anchor=anchor,
             glitch=None if glitch is None else ([] if glitch == "none" else _csv(glitch)),
         )

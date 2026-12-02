@@ -22,6 +22,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from overexposed.chimera import BODIES, Singer, singer  # noqa: F401  (re-exported)
+
 LEAD, BIRD, SEAL, BASS = "human", "songbird", "seal", "bass"
 CHOIR = {"choir_low": "male", "choir_mid": "female", "choir_high": "child"}
 CHOIR_RANGE = {"choir_low": (43.0, 57.0), "choir_mid": (55.0, 69.0), "choir_high": (62.0, 76.0)}  # MIDI
@@ -40,7 +42,6 @@ ROOT_MOTION = {3: 3, 4: 3, -2: 2, 2: 1, 1: 1, -1: 1}  # scale degrees: up a 4th,
 ONSETS = ("k", "t", "p", "b", "d", "g", "m", "n", "l", "r", "s", "z", "ş", "ç", "c", "j", "v", "f", "h", "y")
 NUCLEI = ("a", "e", "ı", "i", "o", "ö", "u", "ü")
 CODAS = ("n", "m", "r", "l", "s", "ş")
-BODIES = ("male", "female", "child")
 LEAD_ROOT = {"male": 48.0, "female": 57.0, "child": 62.0}  # MIDI
 # the creature roles (high = BIRD, mid = SEAL, low = BASS) are cast per seed from Chimera's creatures
 CALLS = {"songbird": ("trill", "chirps", "flute", "buzz"), "seal": ("zap", "trill", "whistle", "chug"),
@@ -79,34 +80,7 @@ class Call:
     amp: float = 1.0
 
 
-@dataclass
-class Singer:
-    """One generated voice: anatomy (blend of the three bodies) and source (Chimera's VoiceSource fields)."""
-    female: float
-    child: float
-    source: dict[str, float]
-    vibrato: float  # cents on held vowels
-
-
 SECTION = 2  # singers per choir part
-
-
-def singer(rng: np.random.Generator, preset: str) -> Singer:
-    """A random person near a body preset: anything from a breathy child to a pressed, rough baritone."""
-    f, c = {"male": (rng.uniform(0, 0.4), rng.uniform(0, 0.15)),
-            "female": (rng.uniform(0.6, 1), rng.uniform(0, 0.35)),
-            "child": (rng.uniform(0, 1), rng.uniform(0.55, 1))}[preset]
-    source = {
-        "pressure": float(rng.uniform(7, 12)),
-        "tension": float(rng.uniform(0.3, 0.85)),
-        "breathiness": float(rng.uniform(0.03, 0.5) ** 1.3),
-        "roughness": float(rng.uniform(0, 0.35) ** 1.5),
-        "fry": float(rng.uniform(0, 0.25) * (1 - c) * (rng.random() < 0.4)),
-        "brightness": float(rng.uniform(0.1, 0.6)),
-        "drift": float(rng.uniform(3, 14)),
-        "vibratoRate": float(rng.uniform(4.5, 6.8)),
-    }
-    return Singer(float(f), float(c), source, vibrato=float(rng.uniform(8, 45)))
 
 
 @dataclass

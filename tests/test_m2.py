@@ -105,3 +105,32 @@ def test_top_glitch_toggle(tmp_path, top):
     cfg = load_config("draft", only=["flow", "stats"], intensity=1.0, top_glitch=top, keep_intermediates=False)
     info = probe(pipeline.run(src, tmp_path / "out.mp4", cfg))
     assert abs(info.duration - 2) < 0.3
+
+
+def test_chaos_curve_jumps():
+    from pivision.glitch.plan import chaos
+
+    lv = chaos(900, 30, 0.6, np.random.default_rng(3))
+    assert lv.min() == 0 and lv.max() == pytest.approx(0.6) and (lv <= 0.6 + 1e-9).all()
+    assert (lv == 0).mean() > 0.2 and (lv == 0.6).mean() > 0.2  # mostly at the extremes
+    runs = np.diff(np.flatnonzero(np.diff(lv) != 0))
+    assert runs.min() >= 1 and np.median(runs) >= 3  # held, not noise
+    assert (chaos(900, 30, 0.6, np.random.default_rng(3)) == lv).all()
+
+
+def test_chaos_plan_breaks_only_where_up():
+    from pivision.glitch.plan import chaos
+
+    lv = chaos(90, 30, 0.9, np.random.default_rng(5))
+    ev = plan(signals(), 30, 0.9, np.random.default_rng(1), level=lv)
+    assert all(lv[d] > 0 for d in ev.drops) and all(lv[f] > 0 for f, _ in ev.blooms)
+    ups = np.flatnonzero(np.diff(lv) > 0) + 1
+    assert set(ups.tolist()) <= set(ev.keyframes) and all("chaos" in ev.reasons[int(u)] for u in ups)
+    assert plan(signals(), 30, 0.9, np.random.default_rng(1)).to_json() == plan(signals(), 30, 0.9, np.random.default_rng(1)).to_json()
+    assert "level" in ev.to_json() and "level" not in plan(signals(), 30, 0.9, np.random.default_rng(1)).to_json()
+
+
+def test_pipeline_chaos_visual(tmp_path):
+    src = make_video(tmp_path / "in.mp4", seconds=2, size="320x180")
+    cfg = load_config("draft", only=["flow", "stats"], intensity=1.0, chaos_visual=True)
+    assert probe(pipeline.run(src, tmp_path / "out.mp4", cfg)).duration == pytest.approx(2, abs=0.3)

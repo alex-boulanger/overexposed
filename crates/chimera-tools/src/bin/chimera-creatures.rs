@@ -1,4 +1,4 @@
-//! exovox-creatures <score.json> <out.wav> [<telemetry.json> <rate>]
+//! chimera-creatures <score.json> <out.wav> [<telemetry.json> <rate>]
 //!
 //! score: {"creature": "seal", "fs": 48000, "duration": 30.0, "params": {"bright": 0.7},
 //!         "events": [{"t": 1.0, "note": {"dur": 0.8, "pitch": 620.0, "pitch_end": 480.0, "amp": 0.9, "params": {}}},
@@ -15,6 +15,7 @@ use chimera::creatures::creature_by_id;
 use chimera::creatures::voice::{CreatureTelemetry, CreatureVoice};
 use serde::Deserialize;
 
+#[path = "../wav.rs"]
 mod wav;
 use wav::write_wav;
 
@@ -81,14 +82,14 @@ struct Glide {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() != 3 && args.len() != 5 {
-        eprintln!("usage: exovox-creatures <score.json> <out.wav> [<telemetry.json> <rate>]");
+        eprintln!("usage: chimera-creatures <score.json> <out.wav> [<telemetry.json> <rate>]");
         std::process::exit(2);
     }
     let tele = if args.len() == 5 {
         match args[4].parse::<f64>() {
             Ok(r) if r > 0.0 => Some((args[3].as_str(), r)),
             _ => {
-                eprintln!("exovox-creatures: bad rate {}", args[4]);
+                eprintln!("chimera-creatures: bad rate {}", args[4]);
                 std::process::exit(2);
             }
         }
@@ -96,7 +97,7 @@ fn main() {
         None
     };
     if let Err(e) = run(&args[1], &args[2], tele) {
-        eprintln!("exovox-creatures: {e}");
+        eprintln!("chimera-creatures: {e}");
         std::process::exit(1);
     }
 }
@@ -208,7 +209,7 @@ fn run(score_path: &str, out_path: &str, tele: Option<(&str, f64)>) -> Result<()
         for x in out.iter_mut().filter(|x| !x.is_finite()) {
             *x = 0.0;
         }
-        eprintln!("exovox-creatures: {bad} non-finite samples zeroed");
+        eprintln!("chimera-creatures: {bad} non-finite samples zeroed");
     }
     write_wav(out_path, &out, score.fs as u32)
 }

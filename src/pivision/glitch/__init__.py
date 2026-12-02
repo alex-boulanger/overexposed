@@ -18,7 +18,7 @@ import numpy as np
 from pivision.ffmpeg import VideoWriter, read_frames
 from pivision.glitch import video
 from pivision.glitch.audio import glitch_audio
-from pivision.glitch.plan import Events, Signals, plan
+from pivision.glitch.plan import Events, Signals, chaos, plan
 from pivision.render.hud import composite
 
 STEPS = ("genloss", "datamosh", "bytes", "chroma", "audio")
@@ -29,7 +29,7 @@ __all__ = ["HUD_LOSSLESS", "STEPS", "Events", "Signals", "apply"]
 
 
 def _mosh(src: Path, work: Path, name: str, events: Events, *, steps: list[str], fps: float,
-          intensity: float, rng: np.random.Generator, encoded: bool = False) -> tuple[Path, list[str] | None, dict]:
+          intensity: float | np.ndarray, rng: np.random.Generator, encoded: bool = False) -> tuple[Path, list[str] | None, dict]:
     """MPEG-4 Part 2 round trip with I-frame drops, P-frame blooms and byte corruption.
 
     `encoded`: `src` is already the clean m4v (see `_keyframes`).
@@ -65,13 +65,18 @@ def _lighter(events: Events, k: float, rng: np.random.Generator) -> Events:
 def apply(
     render: Path, hud: Path, output: Path, work: Path, *, steps: list[str], signals: Signals,
     audio: Path | None, fps: float, size: tuple[int, int], intensity: float, top_glitch: float, crf: int,
-    audio_glitch: float = 1.0,
+    audio_glitch: float = 1.0, chaos_rng: np.random.Generator | None = None,
     rng: np.random.Generator, status: Callable[[str], None] = lambda s: None,
 ) -> dict:
+    """`chaos_rng`: --chaos-visual, the visual glitch follows an intensity curve jumping between 0 and
+    `intensity` (the audio keeps `intensity`)."""
     n = len(signals)
     w, h = size
-    events = plan(signals, fps, intensity, rng)
-    report: dict = {"steps": steps, "intensity": intensity, "top_glitch": top_glitch, "events": events.to_json()}
+    level = chaos(n, fps, intensity, chaos_rng) if chaos_rng is not None else None
+    events = plan(signals, fps, intensity, rng, level=level)
+    k = level if level is not None else intensity  # visual intensity: per frame, or one number
+    report: dict = {"steps": steps, "intensity": intensity, "top_glitch": top_glitch, "events": events.to_json(),
+                    "chaos_visual": level is not None}
     timing: dict[str, float] = report.setdefault("seconds", {})
     clock = {"name": None, "t": time.perf_counter()}
     _status = status
@@ -87,11 +92,15 @@ def apply(
     src = render
     if "genloss" in steps and (passes := round(intensity * MAX_GENLOSS_PASSES)):
         status(f"genloss ×{passes}")
-        src = video.genloss(src, work, passes=passes, size=size)
+        lossy = video.genloss(src, work, passes=passes, size=size)
+        if level is not None:  # degrade only where the curve is up
+            status("genloss blend")
+            lossy = video.blend_by(src, lossy, level / max(intensity, 1e-9), work / "genloss_chaos.mkv", fps=fps, size=size)
+        src = lossy
         report["genloss_passes"] = passes
     status("mosh base")
     base_src, base_args, report["base"] = _mosh(src, work, "base", events, steps=steps, fps=fps,
-                                                intensity=intensity, rng=rng)
+                                                intensity=k, rng=rng)
     applied = report["base"].get("datamosh", {"dropped": [], "bloomed": []})
     events.drops, events.blooms = applied["dropped"], applied["bloomed"]  # what really happened
 
@@ -118,7 +127,7 @@ def apply(
     with writer:
         for i in range(n):
             last = next(base_frames, last)  # corrupted streams may decode short: hold the last frame
-            frame = video.chroma_abuse(last, intensity * float(events.load[i]) ** 2) if chroma else last
+            frame = video.chroma_abuse(last, events.at(i, intensity) * float(events.load[i]) ** 2) if chroma else last
             packed = next(hud_frames)
             writer.write(composite(frame, packed[:, :w], packed[:, w:, 1]))
     base_frames.close()
@@ -130,7 +139,7 @@ def apply(
     # ── top: light global glitch over everything ──
     status("top glitch")
     top_src, top_args, report["top"] = _mosh(comp_path, work, "top", _lighter(events, top_glitch, rng), steps=top_steps,
-                                             fps=fps, intensity=intensity * top_glitch, rng=rng, encoded=True)
+                                             fps=fps, intensity=k * top_glitch, rng=rng, encoded=True)
     status("final encode")
     frames = read_frames(top_src, width=w, height=h, fps=fps, duration=dur, input_args=top_args, tolerant=True)
     with VideoWriter(output, width=w, height=h, fps=fps, audio=audio, crf=crf) as writer:

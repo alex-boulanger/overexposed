@@ -1,8 +1,8 @@
 [package]
-name = "exovox-creatures"
+name = "chimera-tools"
 version = "0.1.0"
 edition = "2021"
-description = "Render a timed score of Chimera creature notes/calls to a mono WAV"
+description = "Chimera renderers shared by the overexposed treatments: creatures, singer, speaker"
 publish = false
 
 [dependencies]

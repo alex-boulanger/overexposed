@@ -33,6 +33,7 @@ from pivision.ffmpeg import (
 )
 from pivision.reframe import Reframer, output_size
 from pivision.render.hud import Minimap, Renderer, composite
+from pivision.render.layout import draw_layout, fixed
 
 DRAFT_FPS = 12.0
 ANALYSIS_SEED = 0
@@ -120,7 +121,11 @@ def _run(input_path: Path, output_path: Path, cfg: Config, console: Console,
     )
 
     render_seed, glitch_seed = np.random.SeedSequence(cfg.seed).spawn(2)
-    renderer = Renderer(p.out_size, cfg.palette, rng=np.random.default_rng(render_seed))
+    # its own stream: drawing a layout doesn't change an existing seed's glitch
+    layout = fixed(cfg.palette) if cfg.layout == "fixed" else draw_layout(
+        np.random.default_rng(np.random.SeedSequence([cfg.seed, 1])), cfg.palette)
+    console.print(f"[dim]layout[/] {layout.describe()}")
+    renderer = Renderer(p.out_size, rng=np.random.default_rng(render_seed), layout=layout)
     rng = np.random.default_rng(ANALYSIS_SEED)  # fixed: the analysis is a measurement, the seed varies the look
     fb = min(cfg.feedback, 1 - cfg.anchor)  # the source share never drops under the anchor
 
@@ -262,6 +267,8 @@ def _run(input_path: Path, output_path: Path, cfg: Config, console: Console,
             render_path, hud_path, output_path, work, steps=cfg.glitch, top_glitch=cfg.top_glitch, audio_glitch=cfg.audio_glitch, signals=signals, audio=audio,
             fps=p.fps, size=p.out_size, intensity=cfg.intensity, crf=cfg.crf,
             rng=np.random.default_rng(glitch_seed),
+            # its own stream: an existing seed glitches the same without it
+            chaos_rng=np.random.default_rng(np.random.SeedSequence([cfg.seed, 2])) if cfg.chaos_visual else None,
             status=lambda msg: progress.update(task, description=f"glitch: {msg}"),
         )
         _write_metadata(work / "metadata.json", input_path, output_path, info, p, cfg, written, report)
@@ -273,7 +280,7 @@ def _run(input_path: Path, output_path: Path, cfg: Config, console: Console,
         return f"drops={len(d.get('dropped', []))} blooms={len(d.get('bloomed', []))} bytes={r.get('bytes_corrupted', 0)}"
 
     console.print(
-        f"[dim]glitch[/] {','.join(cfg.glitch) or 'none'} @ {cfg.intensity:.2f}  "
+        f"[dim]glitch[/] {','.join(cfg.glitch) or 'none'} @ {cfg.intensity:.2f}{' chaos' if cfg.chaos_visual else ''}  "
         f"keyframes={len(report['events']['keyframes'])}  base: {mosh(report.get('base', {}))}"
         + (f"  top@{cfg.top_glitch:.2f}: {mosh(report['top'])}" if "top" in report else "")
     )

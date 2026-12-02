@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "exovox-creatures"
+name = "chimera-tools"
 version = "0.1.0"
 dependencies = [
  "chimera",

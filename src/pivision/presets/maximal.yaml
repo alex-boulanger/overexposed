@@ -1,6 +1,5 @@
 density: 1.6
 hallucination: 0.5
-palette: debug
 intensity: 0.8
 feedback: 0.5
 feedback_mode: flow
