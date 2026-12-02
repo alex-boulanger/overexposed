@@ -59,7 +59,7 @@ def chaos(n: int, fps: float, intensity: float, rng: np.random.Generator) -> np.
 
 def plan(sig: Signals, fps: float, intensity: float, rng: np.random.Generator,
          level: np.ndarray | None = None) -> Events:
-    """`level`: intensity per frame (--chaos-visual). Nothing breaks where it is 0, and every jump up is a
+    """`level`: intensity per frame (--glitch-chaos). Nothing breaks where it is 0, and every jump up is a
     keyframe (a melt can start there)."""
     n = len(sig)
     flow = np.asarray(sig.flow, np.float64)

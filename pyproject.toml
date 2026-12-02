@@ -24,6 +24,7 @@ dependencies = [
 pivision = "pivision.cli:app"
 exovox = "exovox.cli:app"
 xenolalia = "xenolalia.cli:app"
+harvest = "harvest.cli:app"
 
 [dependency-groups]
 dev = ["pytest>=8.0"]
@@ -33,7 +34,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/overexposed", "src/pivision", "src/exovox", "src/xenolalia"]
+packages = ["src/overexposed", "src/pivision", "src/exovox", "src/xenolalia", "src/harvest"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

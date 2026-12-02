@@ -9,7 +9,7 @@ Two outputs per frame:
 from __future__ import annotations
 
 from collections import defaultdict, deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable
 
 import cv2
@@ -21,6 +21,8 @@ from pivision.render.layout import Layout, fixed
 from pivision.render.palette import SCHEMES, Scheme
 
 Panel = tuple[int, int, Callable[[np.ndarray, int, int], None]]  # (w, h, paint(img, x, y)): measured, then placed
+SIDE = 0.4  # panels end within this share of the width from their side: the middle fifth (the action) stays clear
+WIDEST_PANEL = 380  # px at scale 1 (the ticker)
 
 # COCO-17 skeleton
 SKELETON = [(15, 13), (13, 11), (16, 14), (14, 12), (11, 12), (5, 11), (6, 12), (5, 6), (5, 7), (6, 8),
@@ -46,18 +48,19 @@ def timecode(t: float) -> str:
 
 class Renderer:
     def __init__(self, out_size: tuple[int, int], scheme: str | None = "debug", rng: np.random.Generator | None = None,
-                 layout: Layout | None = None) -> None:
+                 layout: Layout | None = None, reserve_bottom: float = 0.0) -> None:
         self.rng = rng if rng is not None else np.random.default_rng(0)
         self.w, self.h = out_size
         self.u = min(self.w, self.h) / 1080  # ui scale: short side
         self.lay = layout or fixed(scheme)
+        self.floor = self.h - int(reserve_bottom * self.h)  # panels stay above (an overlay from another tool lives below)
         self.pal: Scheme = SCHEMES[self.lay.scheme].rotated(self.lay.hue)
         self.font = self.lay.cv_font
         probe = "ABCDEFGH0123456789"  # every font is sized to Hershey plain's width: the panels keep fitting
         self.fnorm = cv2.getTextSize(probe, cv2.FONT_HERSHEY_PLAIN, 1, 1)[0][0] / cv2.getTextSize(probe, self.font, 1, 1)[0][0]
         self.reserved: dict[str, int] = {}  # tallest each panel has been: stacks don't jitter
-        used = set(self.lay.slots.values())
-        self.timecode_at = next((a for a in ("tc", "bc", "tr", "tl", "br", "bl") if a not in used), "tc")
+        used = list(self.lay.slots.values())
+        self.timecode_at = min(("tl", "tr", "bl", "br"), key=used.count)  # the emptiest corner
         self.trails: dict[int, deque] = defaultdict(lambda: deque(maxlen=40))
         self.last_seen: dict[int, int] = {}
         self.log: deque[tuple[str, tuple[int, int, int]]] = deque(maxlen=64)
@@ -74,9 +77,23 @@ class Renderer:
     def px(self, v: float) -> int:
         return max(1, int(round(v * self.u)))
 
+    @property
+    def ps(self) -> float:
+        """Panel scale: the layout's, capped so no panel reaches into the middle of the frame."""
+        return min(self.lay.scale, self.widest / (WIDEST_PANEL * self.u))
+
+    @property
+    def widest(self) -> float:
+        """px a panel may span: from the margin to SIDE of the width."""
+        return SIDE * self.w - self.px(self.lay.margin)
+
     def pk(self, v: float) -> int:
-        """Panel px: follows the layout's type scale."""
-        return self.px(v * self.lay.scale)
+        """Panel px."""
+        return self.px(v * self.ps)
+
+    def fp(self, k: float = 1.0) -> float:
+        """Panel text size."""
+        return self.fs(k) * self.ps / self.lay.scale
 
     def t(self, img: np.ndarray, s: str, org: tuple[int, int], color, scale: float, **kw) -> tuple[int, int]:
         return draw.text(img, s, org, color, scale, font=self.font, **kw)
@@ -97,11 +114,33 @@ class Renderer:
             "hex": (f"0x{tid:04X} " if tid is not None else "") + f"{o.label[:4].upper()} {conf * 100:.0f}%",
         }[self.lay.label]
 
+    def above(self, results: dict[str, list[Obs]]) -> dict[str, list[Obs]]:
+        """With a reserved bottom strip: what was seen there is another tool's overlay, not the scene."""
+        if self.floor >= self.h:
+            return results
+        out = {}
+        for k, obs in results.items():
+            keep = []
+            for o in obs:
+                if o.box is not None:
+                    if (o.box[1] + o.box[3]) / 2 >= self.floor:
+                        continue
+                elif o.points is not None and o.points.ndim == 2 and k in ("corners", "orb", "lines"):
+                    ys = o.points[:, 1] if k != "lines" else np.maximum(o.points[:, 1], o.points[:, 3])
+                    o = replace(o, points=o.points[ys < self.floor])
+                if "matches" in o.data:
+                    o = replace(o, data={**o.data, "matches": [m for m in o.data["matches"] if m[3] < self.floor]})
+                keep.append(o)
+            out[k] = keep
+        return out
+
     def base(self, frame: np.ndarray, results: dict[str, list[Obs]], ctx: FrameCtx) -> np.ndarray:
+        results = self.above(results)
         glow = np.zeros_like(frame)
         self._edges(glow, results.get("edges", []))
         self._flow_field(glow, results.get("flow", []), ctx)
         self._masks(glow, results.get("yolo", []))
+        glow[self.floor:] = 0
         return cv2.add(frame, glow)
 
     def hud(
@@ -109,11 +148,13 @@ class Renderer:
         timings: dict[str, float], errors: dict[str, str], minimap: Minimap | None = None,
     ) -> tuple[np.ndarray, np.ndarray]:
         """→ (premultiplied BGR, alpha uint8). Drawn on black and on white; the difference is the matte."""
+        results = self.above(results)
         self._update(results, ctx, errors)
         on_black = np.zeros((self.h, self.w, 3), np.uint8)
         on_white = np.full((self.h, self.w, 3), 255, np.uint8)
         for canvas in (on_black, on_white):
             self._draw_hud(canvas, results, ctx, timings, minimap)
+        on_black[self.floor:], on_white[self.floor:] = 0, 255  # nothing spills into a reserved strip
         diff = (on_white.astype(np.int16) - on_black).mean(axis=2)
         alpha = np.clip(255 - diff, 0, 255).astype(np.uint8)
         return on_black, alpha
@@ -170,23 +211,29 @@ class Renderer:
         self._errors(img)
 
     def _place(self, img: np.ndarray, placed: list[tuple[str, str, Panel | None]]) -> None:
-        """Panels sharing an anchor stack away from their corner/edge."""
+        """Panels sharing a corner stack away from it. A stack never runs into the opposite corner's on the same
+        side: a panel that doesn't fit is left out."""
         m, gap = self.px(self.lay.margin), self.px(14)
         top = dict.fromkeys(("tl", "tr", "tc"), m)
-        bottom = dict.fromkeys(("bl", "br", "bc"), self.h - m)
+        bottom = dict.fromkeys(("bl", "br", "bc"), self.floor - m)
         for name, anchor, panel in placed:
             if panel is None:
                 continue
             w, h, paint = panel
             hr = self.reserved[name] = max(self.reserved.get(name, 0), h)
             x = {"l": m, "r": self.w - m - w, "c": (self.w - w) // 2}[anchor[1]]
+            opposite = ("b" if anchor[0] == "t" else "t") + anchor[1]
             if anchor[0] == "t":
                 y = top[anchor]
+                if y + hr > bottom.get(opposite, self.floor - m) - gap:
+                    continue
                 top[anchor] += hr + gap
             else:
-                bottom[anchor] -= hr
-                y = bottom[anchor] + hr - h
-                bottom[anchor] -= gap
+                y = bottom[anchor] - hr
+                if y < top.get(opposite, m) + gap:
+                    continue
+                bottom[anchor] = y - gap
+                y += hr - h
             paint(img, int(x), int(y))
 
     # ── additive layers ────────────────────────────────────────────────
@@ -257,7 +304,7 @@ class Renderer:
         for o in obs:
             f, k = o.data["field"], o.data["factor"]
             fh, fw = f.shape[:2]
-            for y in range(step // 2, self.h, step):
+            for y in range(step // 2, self.floor, step):
                 for x in range(step // 2, self.w, step):
                     dx, dy = f[min(fh - 1, int(y / k)), min(fw - 1, int(x / k))] * k
                     mag = float(np.hypot(dx, dy))
@@ -384,7 +431,7 @@ class Renderer:
                 cv2.line(img, (x, 0), (x, self.px(14 if big else 6)), c, 1)
                 if big and x:
                     self.t(img, str(x), (x + self.px(3), self.px(26)), c, self.fs(0.7))
-            for y in range(0, self.h, step // 4):
+            for y in range(0, self.floor, step // 4):
                 big = y % step == 0
                 cv2.line(img, (0, y), (self.px(14 if big else 6), y), c, 1)
                 if big and y:
@@ -401,8 +448,12 @@ class Renderer:
                    self.pal.accent, self.fs(0.9))
 
     def _timecode(self, ctx: FrameCtx) -> Panel:
-        s, scale = f"{timecode(ctx.t)}  F{ctx.idx:05d}", self.fs(2.4)
+        s = f"{timecode(ctx.t)}  F{ctx.idx:05d}"
+        scale = self.fs(2.4)
         (w, h), base = cv2.getTextSize(s, self.font, scale, self.px(2))
+        while w > self.widest:  # Hershey widths don't scale exactly: shrink until it fits
+            scale *= 0.95
+            (w, h), base = cv2.getTextSize(s, self.font, scale, self.px(2))
         return w, h + base, lambda img, x, y: self.t(img, s, (x, y + h), self.pal.fg, scale, thick=self.px(2))
 
     def _stats_panel(self, results: dict[str, list[Obs]], ctx: FrameCtx, timings: dict[str, float]) -> Panel:
@@ -443,8 +494,8 @@ class Renderer:
             draw.panel(img, x, y, w, h, self.pal.bg)
             for i, (k, v) in enumerate(rows):
                 yy = y + pad + self.pk(14) + i * lh
-                self.t(img, self.case(k), (x + pad, yy), self.pal.dim, self.fs(1.0))
-                self.t(img, v, (x + pad + self.pk(130), yy), self.pal.fg, self.fs(1.0))
+                self.t(img, self.case(k), (x + pad, yy), self.pal.dim, self.fp(1.0))
+                self.t(img, v, (x + pad + self.pk(130), yy), self.pal.fg, self.fp(1.0))
         return w, h, paint
 
     def _palette(self, obs: list[Obs]) -> Panel | None:
@@ -462,7 +513,7 @@ class Renderer:
                 cv2.rectangle(img, (x + lw, yy), (x + lw + sw, yy + sh), bgr, -1)
                 cv2.rectangle(img, (x + lw, yy), (x + lw + sw, yy + sh), self.pal.fg, 1)
                 hexs = f"#{bgr[2]:02X}{bgr[1]:02X}{bgr[0]:02X}"
-                self.t(img, self.case(f"{hexs} {100 * share:4.1f}%"), (x, yy + self.pk(20)), self.pal.fg, self.fs(0.95),
+                self.t(img, self.case(f"{hexs} {100 * share:4.1f}%"), (x, yy + self.pk(20)), self.pal.fg, self.fp(0.95),
                        bg=self.pal.bg)
         return w, h, paint
 
@@ -473,7 +524,7 @@ class Renderer:
         w, hh, title = self.pk(260), self.pk(90), self.pk(18)
 
         def paint(img: np.ndarray, x: int, y: int) -> None:
-            self.t(img, self.case("HIST.BGR"), (x, y + self.pk(12)), self.pal.dim, self.fs(0.8))
+            self.t(img, self.case("HIST.BGR"), (x, y + self.pk(12)), self.pal.dim, self.fp(0.8))
             y0 = y + title + hh
             draw.panel(img, x, y + title, w, hh, self.pal.bg)
             xs = np.linspace(x, x + w, hist.shape[1]).astype(np.int32)
@@ -500,13 +551,13 @@ class Renderer:
             draw.panel(img, x, y, w, h, self.pal.bg)
             yy = y + pad + self.pk(12)
             for title, top in sections:
-                self.t(img, self.case(title), (x + pad, yy), self.pal.dim, self.fs(0.8))
+                self.t(img, self.case(title), (x + pad, yy), self.pal.dim, self.fp(0.8))
                 yy += lh
                 peak = max(p for _, p in top) or 1.0
                 for name, p in top:
                     bw = int(self.pk(90) * p / peak)
                     cv2.rectangle(img, (x + pad, yy - self.pk(10)), (x + pad + bw, yy - self.pk(2)), self.pal.label(name), -1)
-                    self.t(img, f"{p:.4f} {name}"[:34], (x + pad + self.pk(96), yy), self.pal.fg, self.fs(0.8))
+                    self.t(img, f"{p:.4f} {name}"[:34], (x + pad + self.pk(96), yy), self.pal.fg, self.fp(0.8))
                     yy += lh
         return w, h, paint
 
@@ -523,7 +574,7 @@ class Renderer:
                           self.pal.err, self.px(2))
             cv2.rectangle(img, (x, y), (x + w, y + mh), self.pal.fg, 1)
             self.t(img, self.case(f"SRC {sw}x{sh} CROP {cw}x{ch}+{cx}+{cy}"), (x, y + mh + self.pk(16)), self.pal.fg,
-                   self.fs(0.8))
+                   self.fp(0.8))
         return w, mh + self.pk(22), paint
 
     # ── event log ──────────────────────────────────────────────────────
@@ -563,13 +614,15 @@ class Renderer:
         lines = list(self.log)[-n:]
         if not lines:
             return None
-        lh, pad = self.pk(19), self.pk(10)
-        w, h = self.pk(640), lh * len(lines) + 2 * pad
+        lh, pad = self.pk(17), self.pk(10)
+        w, h = self.pk(WIDEST_PANEL), lh * len(lines) + 2 * pad
+        scale = self.fp(0.85)
+        fit = max(8, int((w - 2 * pad) / max(1, self.tw("0", scale))))
 
         def paint(img: np.ndarray, x: int, y: int) -> None:
             draw.panel(img, x, y, w, h, self.pal.bg)
             for i, (line, col) in enumerate(lines):
-                self.t(img, line, (x + pad, y + pad + self.pk(14) + i * lh), col, self.fs(0.95))
+                self.t(img, line[:fit], (x + pad, y + pad + self.pk(13) + i * lh), col, scale)
         return w, h, paint
 
     def _errors(self, img: np.ndarray) -> None:

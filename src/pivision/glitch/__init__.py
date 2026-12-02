@@ -68,7 +68,7 @@ def apply(
     audio_glitch: float = 1.0, chaos_rng: np.random.Generator | None = None,
     rng: np.random.Generator, status: Callable[[str], None] = lambda s: None,
 ) -> dict:
-    """`chaos_rng`: --chaos-visual, the visual glitch follows an intensity curve jumping between 0 and
+    """`chaos_rng`: --glitch-chaos, the visual glitch follows an intensity curve jumping between 0 and
     `intensity` (the audio keeps `intensity`)."""
     n = len(signals)
     w, h = size

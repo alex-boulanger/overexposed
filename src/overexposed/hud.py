@@ -21,6 +21,7 @@ KIND = {"kept": FG, "cipher": ACCENT, "free": WARN}
 BARS = ("jaw", "lipAp", "lipProt", "lipWidth", "tbX", "tbY", "ttY", "velum")
 _FONTS = ("/System/Library/Fonts/Menlo.ttc", "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
           "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf")
+HEIGHT = 0.17  # share of the frame height the HUD strip takes (pivision keeps its panels out of it)
 WINDOW = 3.0  # s of ticker / pitch shown (1/3 past … 2/3 ahead would spoil; the playhead sits at 2/3)
 
 
@@ -71,25 +72,27 @@ class ChimeraHud:
     def __init__(self, data: HudData, size: tuple[int, int]) -> None:
         self.d = data
         self.w, self.h = size
-        self.ph = int(self.h * 0.27)  # panel height
+        self.ph = int(self.h * HEIGHT)  # strip height
         self.y0 = self.h - self.ph
-        s = self.ph / 360
-        self.big, self.small = font(max(12, int(30 * s))), font(max(10, int(17 * s)))
-        self.s = s
+        self.s = self.ph / 360  # line widths
+        k = self.w / 1080  # type follows the frame width: readable however short the strip
+        self.big, self.small = font(max(12, int(24 * k))), font(max(10, int(14 * k)))
         self.past = WINDOW / 3
 
     def draw(self, frame: np.ndarray, t: float) -> np.ndarray:
         roi = frame[self.y0:]
         cv2.addWeighted(roi, 0.35, np.zeros_like(roi), 0.65, 0, dst=roi)
-        tract = (int(self.ph * 0.06), int(self.ph * 0.16), int(self.ph * 0.8))  # x, y, side
-        right = tract[0] * 2 + tract[2]
+        p = max(4, int(self.ph * 0.05))
+        top = int(self.ph * 0.2)
+        body = self.ph - top - p
         texts: list[tuple[tuple[int, int], str, tuple, ImageFont.ImageFont]] = []
-        self._tract(roi, t, *tract)
-        self._ticker(roi, t, right, int(self.ph * 0.16), self.w - right - tract[0], int(self.ph * 0.3), texts)
-        self._pitch(roi, t, right, int(self.ph * 0.5), int((self.w - right) * 0.55), int(self.ph * 0.44), texts)
-        bx = right + int((self.w - right) * 0.6)
-        self._bars(roi, t, bx, int(self.ph * 0.5), self.w - bx - tract[0], int(self.ph * 0.44), texts)
-        texts.append(((tract[0], int(self.ph * 0.03)), self.d.title, DIM, self.small))
+        self._tract(roi, t, p, top, body)
+        c2 = 2 * p + body
+        c3 = c2 + int((self.w - c2) * 0.6)
+        self._ticker(roi, t, c2, top, c3 - c2 - p, int(body * 0.45), texts)
+        self._pitch(roi, t, c2, top + int(body * 0.5), c3 - c2 - p, body - int(body * 0.5), texts)
+        self._bars(roi, t, c3, top, self.w - c3 - p, body, texts)
+        texts.append(((p, int(p * 0.5)), self.d.title, DIM, self.small))
         self._text(roi, texts)
         return frame
 
@@ -134,9 +137,9 @@ class ChimeraHud:
             live = i == cur and talking
             past = i <= cur
             texts.append(((px, y), p.heard, FG if live else DIM, self.small))
-            texts.append(((px, y + int(h * 0.38)), p.spoken, KIND[p.kind] if live else (DIM if past else (70, 70, 70)),
+            texts.append(((px, y + self.small.size + 4), p.spoken, KIND[p.kind] if live else (DIM if past else (70, 70, 70)),
                           self.big))
-        texts.append(((x, y - int(20 * self.s)), "heard / spoken", DIM, self.small))
+        texts.append(((x + w - 9 * self.small.size, y - self.small.size - 2), "heard / spoken", DIM, self.small))
 
     def _pitch(self, img: np.ndarray, t: float, x: int, y: int, w: int, h: int, texts: list) -> None:
         r = self.d.rate
@@ -164,7 +167,7 @@ class ChimeraHud:
         cv2.line(img, (head, y), (head, y + h), ACCENT, 1)
         now = lambda a: a[min(len(a) - 1, int(t * r))] if len(a) else 0  # noqa: E731
         texts.append(((x + 4, y + 2), f"you {now(self.d.f0_you):5.0f} Hz", DIM, self.small))
-        texts.append(((x + 4, y + 2 + int(20 * self.s)), f"chimera {now(self.d.f0_voice):5.0f} Hz", ACCENT, self.small))
+        texts.append(((x + 4, y + 4 + self.small.size), f"chimera {now(self.d.f0_voice):5.0f} Hz", ACCENT, self.small))
 
     def _bars(self, img: np.ndarray, t: float, x: int, y: int, w: int, h: int, texts: list) -> None:
         row = h / len(BARS)

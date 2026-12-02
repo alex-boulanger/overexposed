@@ -7,12 +7,12 @@ bottom-right, ticker bottom-left, brackets, plain type, the debug palette).
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import cv2
 import numpy as np
 
-ANCHORS = ("tl", "tr", "bl", "br", "tc", "bc")
+ANCHORS = ("tl", "tr", "bl", "br")  # corners only: the middle of the frame is where the action is
 PANELS = ("stats", "minimap", "palette", "recognition", "histogram", "ticker")
 PRESENCE = {"stats": 0.85, "minimap": 0.5, "palette": 0.6, "recognition": 0.7, "histogram": 0.6, "ticker": 0.8}
 BOXES = ("bracket", "rect", "cross", "dots", "callout")
@@ -48,6 +48,14 @@ class Layout:
         return (f"{self.scheme}{f'+{self.hue:.2f}' if self.hue else ''}  boxes={self.boxes}/{self.label_at}/{self.label}  "
                 f"font={self.font}{'-italic' if self.italic else ''}×{self.scale:.2f}  panels={panels}"
                 + (f"  chrome={','.join(sorted(self.chrome))}" if self.chrome else ""))
+
+
+def without_one(layout: Layout, rng: np.random.Generator) -> Layout:
+    """The same layout with one panel left out (another tool's HUD shares the frame: less clutter)."""
+    if len(layout.slots) < 2:
+        return layout
+    gone = str(rng.choice(sorted(layout.slots)))
+    return replace(layout, slots={p: a for p, a in layout.slots.items() if p != gone})
 
 
 def fixed(scheme: str | None = None) -> Layout:

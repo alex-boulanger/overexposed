@@ -18,6 +18,7 @@ import typer
 from rich.console import Console
 
 from overexposed import chimera
+from overexposed.hud import HEIGHT as HUD_HEIGHT
 from overexposed.hud import ChimeraHud, HudData
 from overexposed.media import MediaError, VideoWriter, ffmpeg, probe, read_frames, require_ffmpeg
 from overexposed.reframe import Format, Reframer, output_size
@@ -67,15 +68,15 @@ class _Face:
 @app.command()
 def run(
     name: Annotated[str, typer.Argument(help="Video in input/ (or a path).")] = "webcam.mp4",
-    seed: Annotated[Optional[int], typer.Option("-s", "--seed", help="Seed: voice, cipher, choices.")] = None,
-    strangeness: Annotated[float, typer.Option("-x", "--strangeness", min=0, max=1,
+    seed: Annotated[Optional[int], typer.Option("--seed", help="Seed: voice, cipher, choices.")] = None,
+    strangeness: Annotated[float, typer.Option("--strangeness", min=0, max=1,
                                                help="0 your phones … 0.5 lip-safe cipher … 1 free invention.")] = 0.4,
     voice: Annotated[str, typer.Option("--voice", help="random, male, female, child.")] = "random",
-    hud: Annotated[bool, typer.Option("--hud", help="Draw the Chimera HUD (reframes to --format/-r).")] = False,
+    hud: Annotated[bool, typer.Option("--hud", help="Draw the Chimera HUD (reframes to --format/--ratio).")] = False,
     format: Annotated[Format, typer.Option("--format", help="With --hud: reel (9:16) or post (4:5).")] = Format.post,
-    ratio: Annotated[Optional[str], typer.Option("-r", "--ratio", help="With --hud: any W:H.")] = None,
+    ratio: Annotated[Optional[str], typer.Option("--ratio", help="With --hud: any W:H.")] = None,
     pivision: Annotated[bool, typer.Option("--pivision", help="Then run pivision on the result.")] = False,
-    pv: Annotated[str, typer.Option("--pv", help="pivision options, quoted, e.g. \"-i 0.1 -A 0\" (implies --pivision).")] = "",
+    pv: Annotated[str, typer.Option("--pivision-options", help="pivision options, quoted, e.g. \"--glitch-intensity 0.1 --glitch-audio 0\" (implies --pivision).")] = "",
     keep: Annotated[bool, typer.Option("--keep", help="Keep the score, stems and analysis in runs/.")] = False,
 ) -> None:
     """Re-speak a clip: same timing, intonation and loudness; other sounds; another body."""
@@ -142,9 +143,11 @@ def run(
 def _pivision(src: Path, final: Path, pv: str, hud: bool, format: Format, ratio: str | None) -> None:
     """pivision on the re-spoken clip; its result becomes `final` (pivision names its outputs by time)."""
     args = shlex.split(pv)
-    if hud and not {"-r", "--ratio", "--format"} & set(args):  # keep the HUD inside pivision's crop
+    if hud and not {"--ratio", "--format"} & set(args):  # keep the HUD inside pivision's crop
         w, h = output_size(format, ratio=ratio)
-        args += ["-r", f"{w}:{h}"]
+        args += ["--ratio", f"{w}:{h}"]
+    if hud:  # pivision's panels stay above the Chimera HUD strip
+        args += ["--reserve-bottom", f"{HUD_HEIGHT + 0.01:.2f}"]
     before = set(OUTPUT_DIR.glob(f"{src.stem}_*.mp4"))
     exe = Path(sys.executable).parent / "pivision"
     if subprocess.call([str(exe), "run", str(src), *args]):
@@ -179,7 +182,7 @@ def _render_hud(src: Path, info, audio: Path, out: Path, size: tuple[int, int], 
 
 @app.command()
 def record(
-    seconds: Annotated[float, typer.Option("-t", "--seconds", help="Length (stop early with q).")] = 60,
+    seconds: Annotated[float, typer.Option("--seconds", help="Length (stop early with q).")] = 60,
     device: Annotated[str, typer.Option("--device", help="avfoundation video:audio indices (see --list).")] = "0:0",
     list_devices: Annotated[bool, typer.Option("--list", help="List cameras and microphones.")] = False,
 ) -> None:

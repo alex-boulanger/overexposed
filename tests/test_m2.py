@@ -73,14 +73,14 @@ def test_audio_glitch_keeps_length(tmp_path):
 @pytest.mark.parametrize("steps", [[], ["genloss", "datamosh", "bytes", "chroma", "audio"]])
 def test_pipeline_glitch_frame_count(tmp_path, steps):
     src = make_video(tmp_path / "in.mp4", seconds=2, size="320x180")
-    cfg = load_config("draft", only=["flow", "stats"], glitch=steps, intensity=1.0)
+    cfg = load_config("draft", only=["flow", "stats"], glitch_step=steps, glitch_intensity=1.0)
     info = probe(pipeline.run(src, tmp_path / "out.mp4", cfg))
     assert info.has_audio and abs(info.duration - 2) < 0.3
 
 
 def test_unknown_glitch_step():
     with pytest.raises(ValueError, match="unknown glitch"):
-        load_config(glitch=["nope"])
+        load_config(glitch_step=["nope"])
 
 
 def test_hud_matte_roundtrip():
@@ -102,7 +102,7 @@ def test_hud_matte_roundtrip():
 @pytest.mark.parametrize("top", [0.0, 1.0])
 def test_top_glitch_toggle(tmp_path, top):
     src = make_video(tmp_path / "in.mp4", seconds=2, size="320x180")
-    cfg = load_config("draft", only=["flow", "stats"], intensity=1.0, top_glitch=top, keep_intermediates=False)
+    cfg = load_config("draft", only=["flow", "stats"], glitch_intensity=1.0, glitch_overlay=top, keep_intermediates=False)
     info = probe(pipeline.run(src, tmp_path / "out.mp4", cfg))
     assert abs(info.duration - 2) < 0.3
 
@@ -132,5 +132,5 @@ def test_chaos_plan_breaks_only_where_up():
 
 def test_pipeline_chaos_visual(tmp_path):
     src = make_video(tmp_path / "in.mp4", seconds=2, size="320x180")
-    cfg = load_config("draft", only=["flow", "stats"], intensity=1.0, chaos_visual=True)
+    cfg = load_config("draft", only=["flow", "stats"], glitch_intensity=1.0, glitch_chaos=True)
     assert probe(pipeline.run(src, tmp_path / "out.mp4", cfg)).duration == pytest.approx(2, abs=0.3)

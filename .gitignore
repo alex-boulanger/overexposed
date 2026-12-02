@@ -5,6 +5,7 @@ __pycache__/
 runs/
 cache/
 
+raw/*
 input/*
 output/*
 models/

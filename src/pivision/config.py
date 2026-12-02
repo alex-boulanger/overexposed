@@ -29,14 +29,15 @@ class Config(BaseModel, extra="forbid"):
     density: float = Field(1.0, ge=0, le=3, description="how much gets drawn")
     hallucination: float = Field(0.0, ge=0, le=1, description="0 = sane thresholds, 1 = report everything")
     palette: str | None = None  # None: the layout picks (the debug palette with --layout fixed)
+    reserve_bottom: float = Field(0.0, ge=0, le=0.5, description="bottom share kept free of HUD panels (another HUD lives there)")
     layout: str = "seed"  # "seed": every run (and generation) draws its own HUD layout; "fixed": the classic one
     analysis_size: int = Field(640, ge=160, le=1920, description="long side (px) frames are analyzed at")
     modules: dict[str, dict[str, Any]] = {}
-    glitch: list[str] = ["genloss", "datamosh", "bytes", "chroma", "audio"]
-    intensity: float = Field(0.5, ge=0, le=1, description="glitch strength")
-    top_glitch: float = Field(0.25, ge=0, le=1, description="light glitch over image+HUD, relative to intensity")
-    audio_glitch: float = Field(1.0, ge=0, le=1, description="audio glitch, relative to intensity (0 = clean audio)")
-    chaos_visual: bool = False  # the visual glitch jumps between 0 and intensity over the clip
+    glitch_step: list[str] = ["genloss", "datamosh", "bytes", "chroma", "audio"]
+    glitch_intensity: float = Field(0.5, ge=0, le=1, description="glitch strength")
+    glitch_overlay: float = Field(0.25, ge=0, le=1, description="light glitch over image+HUD, relative to intensity")
+    glitch_audio: float = Field(1.0, ge=0, le=1, description="audio glitch, relative to intensity (0 = clean audio)")
+    glitch_chaos: bool = False  # the visual glitch jumps between 0 and intensity over the clip
     feedback: float = Field(0.0, ge=0, le=0.95, description="previous composite fed into the next frame")
     feedback_mode: str = "zoom"
     echo: float = Field(0.0, ge=0, le=0.9, description="previous composite mixed into what the analyzers see")
@@ -59,7 +60,7 @@ class Config(BaseModel, extra="forbid"):
             raise ValueError(f"unknown feedback mode '{v}' (available: {', '.join(MODES)})")
         return v
 
-    @field_validator("glitch")
+    @field_validator("glitch_step")
     @classmethod
     def _glitch(cls, v: list[str]) -> list[str]:
         from pivision.glitch import STEPS

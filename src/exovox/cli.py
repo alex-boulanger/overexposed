@@ -32,11 +32,11 @@ console = Console()
 
 @app.command()
 def main(
-    seed: Annotated[Optional[int], typer.Option("--seed", "-s", help="Everything derives from it (default: random).")] = None,
+    seed: Annotated[Optional[int], typer.Option("--seed", help="Everything derives from it (default: random).")] = None,
     duration: Annotated[float, typer.Option("--duration", help="Loop length in seconds (4-120).", min=4, max=120)] = 30.0,
     scale: Annotated[str, typer.Option("--scale", help="random, major, minor, diatonic, microtonal.")] = "random",
     format: Annotated[Format, typer.Option("--format", help="post (4:5) or reel (9:16).")] = Format.post,
-    ratio: Annotated[Optional[str], typer.Option("-r", "--ratio", help="Any W:H, e.g. 1:1 (overrides --format).")] = None,
+    ratio: Annotated[Optional[str], typer.Option("--ratio", help="Any W:H, e.g. 1:1 (overrides --format).")] = None,
     draft: Annotated[bool, typer.Option("--draft", help="Half resolution, for quick looks.")] = False,
     to_input: Annotated[bool, typer.Option("--to-input", help="Also copy the result to input/ for pivision.")] = False,
     keep: Annotated[bool, typer.Option("--keep", help="Keep stems, scores and the mix in runs/.")] = False,
