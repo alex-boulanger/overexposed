@@ -1,0 +1,14 @@
+[package]
+name = "exovox-creatures"
+version = "0.1.0"
+edition = "2021"
+description = "Render a timed score of Chimera creature notes/calls to a mono WAV"
+publish = false
+
+[dependencies]
+chimera = { path = "../../vendor/chimera/crates/chimera" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3

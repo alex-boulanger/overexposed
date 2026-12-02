@@ -52,3 +52,13 @@ def test_failed_run_is_not_published(tmp_path, monkeypatch):
         pipeline.run(src, tmp_path / "a.mp4", load_config("draft", only=["stats"]))
     # analysis itself completed → committed; nothing half-written lingers
     assert not list(cache.CACHE_DIR.glob("*.part"))
+
+
+def test_random_seed_still_hits_cache(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    src = make_video(tmp_path / "in.mp4", seconds=1, size="320x180", audio=False)
+    cfg = load_config("draft", only=["stats", "palette"])
+    assert cfg.seed is None
+    pipeline.run(src, tmp_path / "a.mp4", cfg)
+    monkeypatch.setattr(analyze, "build", lambda m: (_ for _ in ()).throw(AssertionError("cache miss")))
+    pipeline.run(src, tmp_path / "b.mp4", cfg.model_copy(update={"seed": 123}))

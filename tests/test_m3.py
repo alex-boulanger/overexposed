@@ -48,3 +48,27 @@ def test_generations_with_feedback(tmp_path, monkeypatch):
     assert gens and (gens[0] / "gen1.mp4").exists() and (gens[0] / "anchor.mkv").exists()
     metas = [json.loads(m.read_text()) for m in (tmp_path / "runs").glob("*/metadata.json")]
     assert len(metas) == 2
+
+
+def test_flow_layer_does_not_flicker():
+    """Jittery flow (direction flipping every frame) must not repaint the frame; steady motion must show."""
+    from pivision.analyze.base import FrameCtx
+    from pivision.render.hud import Renderer
+
+    rng = np.random.default_rng(0)
+
+    def run(fields):
+        r = Renderer((160, 90))
+        out = []
+        for i, f in enumerate(fields):
+            ctx = FrameCtx(idx=i, t=i / 30, fps=30, n_frames=len(fields), out_size=(160, 90), scale=1.0,
+                           density=1.0, hallucination=0.0, rng=rng)
+            glow = np.zeros((90, 160, 3), np.uint8)
+            r._flow_field(glow, [Obs(kind="flow", data={"field": f})], ctx)
+            out.append(glow.astype(float))
+        return out
+
+    jitter = run([rng.normal(0, 3, (45, 80, 2)).astype(np.float32) for _ in range(60)])
+    steady = run([np.full((45, 80, 2), (3.0, 0.0), np.float32) for _ in range(60)])
+    assert np.mean([np.abs(a - b).mean() for a, b in zip(jitter[30:], jitter[31:])]) < 8
+    assert steady[-1].mean() > 20

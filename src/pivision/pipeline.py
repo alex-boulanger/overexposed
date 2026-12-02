@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import platform
+import secrets
 import tempfile
 import time
 import traceback
@@ -34,6 +35,7 @@ from pivision.reframe import Reframer, output_size
 from pivision.render.hud import Minimap, Renderer, composite
 
 DRAFT_FPS = 12.0
+ANALYSIS_SEED = 0
 DRAFT_SCALE = 0.5
 
 
@@ -77,6 +79,9 @@ def run(input_path: Path, output_path: Path, cfg: Config, console: Console | Non
     """Generation 0 processes the input; each next one processes the previous glitched output."""
     console = console or Console()
     require_ffmpeg()
+    if cfg.seed is None:
+        cfg = cfg.model_copy(update={"seed": secrets.randbelow(1_000_000)})
+    console.print(f"[dim]seed[/] {cfg.seed}")
 
     @memo
     def analyzers() -> list[analyze.Analyzer]:  # loaded on first need (a cache hit needs none)
@@ -114,9 +119,9 @@ def _run(input_path: Path, output_path: Path, cfg: Config, console: Console,
         f"[dim]→ out[/] {p.out_size[0]}x{p.out_size[1]} {p.fps:.2f}fps {p.duration:.2f}s"
     )
 
-    render_seed, glitch_seed, analysis_seed = np.random.SeedSequence(cfg.seed).spawn(3)
+    render_seed, glitch_seed = np.random.SeedSequence(cfg.seed).spawn(2)
     renderer = Renderer(p.out_size, cfg.palette, rng=np.random.default_rng(render_seed))
-    rng = np.random.default_rng(analysis_seed)
+    rng = np.random.default_rng(ANALYSIS_SEED)  # fixed: the analysis is a measurement, the seed varies the look
     fb = min(cfg.feedback, 1 - cfg.anchor)  # the source share never drops under the anchor
 
     # analysis cache: only when the analyzers see the plain source (no echo / feedback / later generation)
@@ -124,7 +129,7 @@ def _run(input_path: Path, output_path: Path, cfg: Config, console: Console,
     if cfg.cache and generation == 0 and fb == 0 and cfg.echo == 0:
         k = cache.key(input_path, {
             "plan": asdict(p), "reframe": cfg.reframe, "modules": cfg.modules, "density": cfg.density,
-            "hallucination": cfg.hallucination, "seed": cfg.seed,
+            "hallucination": cfg.hallucination,
         })
         if cache.path(k).exists():
             replay = cache.read(k)
@@ -254,7 +259,7 @@ def _run(input_path: Path, output_path: Path, cfg: Config, console: Console,
 
         progress.update(task, description="glitch", total=None)
         report = glitch.apply(
-            render_path, hud_path, output_path, work, steps=cfg.glitch, top_glitch=cfg.top_glitch, signals=signals, audio=audio,
+            render_path, hud_path, output_path, work, steps=cfg.glitch, top_glitch=cfg.top_glitch, audio_glitch=cfg.audio_glitch, signals=signals, audio=audio,
             fps=p.fps, size=p.out_size, intensity=cfg.intensity, crf=cfg.crf,
             rng=np.random.default_rng(glitch_seed),
             status=lambda msg: progress.update(task, description=f"glitch: {msg}"),

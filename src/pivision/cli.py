@@ -50,7 +50,7 @@ def run(
     ratio: Annotated[Optional[str], typer.Option("-r", "--ratio", help="Any W:H, e.g. 1:1, 16:9 (overrides --format).")] = None,
     reframe: Annotated[Optional[ReframeMode], typer.Option("--reframe", help="crop or blurfill.")] = None,
     fps: Annotated[Optional[float], typer.Option("--fps", help="Output fps (max 30).")] = None,
-    trim: Annotated[Optional[bool], typer.Option("--trim", help="Cut inputs longer than 30s.")] = None,
+    trim: Annotated[Optional[bool], typer.Option("--trim", help="Cut inputs longer than 60s.")] = None,
     draft: Annotated[Optional[bool], typer.Option("--draft", help="Half res, 12fps.")] = None,
     seed: Annotated[Optional[int], typer.Option("--seed")] = None,
     keep: Annotated[Optional[bool], typer.Option("--keep", help="Keep intermediates in runs/.")] = None,
@@ -63,6 +63,7 @@ def run(
     glitch: Annotated[Optional[str], typer.Option("--glitch", help="Comma list of glitch steps, or 'none'.")] = None,
     intensity: Annotated[Optional[float], typer.Option("-i", "--intensity", help="Glitch strength (0-1).")] = None,
     top_glitch: Annotated[Optional[float], typer.Option("-t", "--top-glitch", help="Light glitch over image+HUD, relative (0-1).")] = None,
+    audio_glitch: Annotated[Optional[float], typer.Option("-A", "--audio-glitch", help="Audio glitch, relative (0-1, 0 = clean).")] = None,
     feedback: Annotated[Optional[float], typer.Option("-f", "--feedback", help="Previous frame fed back into the image (0-0.95).")] = None,
     feedback_mode: Annotated[Optional[str], typer.Option("--feedback-mode", help="zoom, rotate, flow, none.")] = None,
     echo: Annotated[Optional[float], typer.Option("-e", "--echo", help="Previous frame mixed into what detectors see (0-0.9).")] = None,
@@ -74,7 +75,7 @@ def run(
         cfg = load_config(
             preset, format=format, ratio=ratio, reframe=reframe, fps=fps, trim=trim, draft=draft, seed=seed,
             keep_intermediates=keep, cache=use_cache, density=density, hallucination=hallucination, palette=palette,
-            only=_csv(only), off=_csv(off), intensity=intensity, top_glitch=top_glitch,
+            only=_csv(only), off=_csv(off), intensity=intensity, top_glitch=top_glitch, audio_glitch=audio_glitch,
             feedback=feedback, feedback_mode=feedback_mode, echo=echo, generations=generations, anchor=anchor,
             glitch=None if glitch is None else ([] if glitch == "none" else _csv(glitch)),
         )
@@ -100,7 +101,7 @@ def run(
 def probe_cmd(
     name: Annotated[Optional[str], typer.Argument(help="Video in input/ (or a path). Omit for all.")] = None,
 ) -> None:
-    """Show input info and whether it fits the 30s limit."""
+    """Show input info and whether it fits the 60s limit."""
     try:
         require_ffmpeg()
         infos = [probe(p) for p in _resolve_inputs(name)]

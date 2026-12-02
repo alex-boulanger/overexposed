@@ -12,7 +12,7 @@ from pivision.ffmpeg import PivisionError
 from pivision.reframe import Format, ReframeMode
 
 PRESETS_DIR = Path(__file__).parent / "presets"
-MAX_DURATION = 30.0
+MAX_DURATION = 60.0
 
 
 class Config(BaseModel, extra="forbid"):
@@ -20,9 +20,9 @@ class Config(BaseModel, extra="forbid"):
     ratio: str | None = None  # "W:H", overrides format (short side 1080 px)
     reframe: ReframeMode = ReframeMode.crop
     fps: float | None = Field(None, gt=0, le=30, description="None = source fps capped at 30")
-    trim: bool = False  # truncate inputs longer than 30s instead of rejecting
+    trim: bool = False  # truncate inputs longer than MAX_DURATION instead of rejecting
     draft: bool = False  # half res, 12 fps: fast iteration
-    seed: int = 42
+    seed: int | None = None  # None = random each run (printed, saved in metadata)
     crf: int = Field(18, ge=0, le=51)
     keep_intermediates: bool = False
     cache: bool = True  # reuse analysis results when only the look changes
@@ -34,6 +34,7 @@ class Config(BaseModel, extra="forbid"):
     glitch: list[str] = ["genloss", "datamosh", "bytes", "chroma", "audio"]
     intensity: float = Field(0.5, ge=0, le=1, description="glitch strength")
     top_glitch: float = Field(0.25, ge=0, le=1, description="light glitch over image+HUD, relative to intensity")
+    audio_glitch: float = Field(1.0, ge=0, le=1, description="audio glitch, relative to intensity (0 = clean audio)")
     feedback: float = Field(0.0, ge=0, le=0.95, description="previous composite fed into the next frame")
     feedback_mode: str = "zoom"
     echo: float = Field(0.0, ge=0, le=0.9, description="previous composite mixed into what the analyzers see")

@@ -65,6 +65,7 @@ def _lighter(events: Events, k: float, rng: np.random.Generator) -> Events:
 def apply(
     render: Path, hud: Path, output: Path, work: Path, *, steps: list[str], signals: Signals,
     audio: Path | None, fps: float, size: tuple[int, int], intensity: float, top_glitch: float, crf: int,
+    audio_glitch: float = 1.0,
     rng: np.random.Generator, status: Callable[[str], None] = lambda s: None,
 ) -> dict:
     n = len(signals)
@@ -94,9 +95,10 @@ def apply(
     applied = report["base"].get("datamosh", {"dropped": [], "bloomed": []})
     events.drops, events.blooms = applied["dropped"], applied["bloomed"]  # what really happened
 
-    if audio is not None and "audio" in steps:
+    if audio is not None and "audio" in steps and audio_glitch > 0:
         status("audio")
-        audio, report["audio"] = glitch_audio(audio, work, events, fps=fps, intensity=intensity, rng=rng)
+        a_events = events if audio_glitch >= 1 else _lighter(events, audio_glitch, rng)  # fewer stutters / bursts
+        audio, report["audio"] = glitch_audio(audio, work, a_events, fps=fps, intensity=intensity * audio_glitch, rng=rng)
 
     top_steps = [s for s in steps if s in ("datamosh", "bytes")]
     top = top_glitch > 0 and bool(top_steps)

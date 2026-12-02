@@ -33,6 +33,9 @@ class Minimap:
     crop: tuple[int, int, int, int]  # x, y, w, h in source px
 
 
+FLOW_TAU = 0.6  # s: memory of the flow-field colour layer (shorter = more flicker)
+
+
 def timecode(t: float) -> str:
     return f"{int(t // 60):02d}:{t % 60:06.3f}"
 
@@ -49,6 +52,8 @@ class Renderer:
         self.seen_labels: set[str] = set()
         self.scene: str | None = None
         self.n_faces = 0
+        self.flow_avg: np.ndarray | None = None  # temporally smoothed flow field (noise cancels, motion stays)
+        self.track_label: dict[int, str] = {}  # a track keeps the colour of the label it was first seen with
 
     # sizes
     def fs(self, k: float = 1.0) -> float:
@@ -133,19 +138,31 @@ class Renderer:
         if ctx.density < 0.8:
             return
         for o in obs:
-            f = o.data["field"]
-            mag, ang = cv2.cartToPolar(f[..., 0], f[..., 1])
+            f = o.data["field"].astype(np.float32)
+            # the raw field is noisy: hue = direction, so noise repaints the whole frame every frame (flicker).
+            # A running average keeps consistent motion and cancels jitter; near-still pixels stay dark.
+            if self.flow_avg is None or self.flow_avg.shape != f.shape:
+                self.flow_avg = f.copy()
+            else:
+                cv2.accumulateWeighted(f, self.flow_avg, 1 - np.exp(-1 / (FLOW_TAU * max(ctx.fps, 1))))
+            mag, ang = cv2.cartToPolar(self.flow_avg[..., 0], self.flow_avg[..., 1])
             hsv = np.zeros((*f.shape[:2], 3), np.uint8)
             hsv[..., 0] = (ang * 90 / np.pi).astype(np.uint8)
             hsv[..., 1] = 255
-            hsv[..., 2] = np.clip(mag * 40 * min(ctx.density, 2), 0, 160).astype(np.uint8)
+            hsv[..., 2] = np.clip((mag - 0.4) * 40 * min(ctx.density, 2), 0, 160).astype(np.uint8)
             rgb = cv2.resize(cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR), (self.w, self.h), interpolation=cv2.INTER_LINEAR)
             cv2.add(glow, rgb, dst=glow)
+
+    def color(self, o: Obs) -> tuple[int, int, int]:
+        """Label colour, held per track: a re-labelled object doesn't change colour every frame."""
+        if o.track_id is None:
+            return self.pal.label(o.label)
+        return self.pal.label(self.track_label.setdefault(o.track_id, o.label))
 
     def _masks(self, glow: np.ndarray, obs: list[Obs]) -> None:
         for o in obs:
             if o.points is not None:
-                c = self.pal.label(o.label)
+                c = self.color(o)
                 cv2.fillPoly(glow, [o.points.astype(np.int32)], tuple(int(v * 0.35) for v in c))
 
     # ── vector overlays ────────────────────────────────────────────────
@@ -194,7 +211,7 @@ class Renderer:
         area_total = self.w * self.h
         for o in obs:
             x1, y1, x2, y2 = o.box
-            c = self.pal.label(o.label)
+            c = self.color(o)
             draw.bracket(img, x1, y1, x2, y2, c, t)
             if o.points is not None:
                 cv2.polylines(img, [o.points.astype(np.int32)], True, c, 1, cv2.LINE_AA)
@@ -237,7 +254,7 @@ class Renderer:
         """Open-vocabulary boxes: hairline rectangle + tag."""
         for o in obs:
             x1, y1, x2, y2 = map(int, o.box)
-            c = self.pal.label(o.label)
+            c = self.color(o)
             cv2.rectangle(img, (x1, y1), (x2, y2), c, 1)
             draw.text(img, f"{o.label} {o.conf:.2f}", (x1 + self.px(3), y2 - self.px(5)), c, self.fs(0.85), bg=self.pal.bg)
 

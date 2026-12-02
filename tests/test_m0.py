@@ -54,15 +54,15 @@ def test_draft_post(tmp_path):
 
 
 def test_rejects_too_long(tmp_path):
-    src = make_video(tmp_path / "long.mp4", seconds=31, size="160x90", fps=5, audio=False)
-    with pytest.raises(PivisionError, match="max is 30s"):
+    src = make_video(tmp_path / "long.mp4", seconds=61, size="160x90", fps=5, audio=False)
+    with pytest.raises(PivisionError, match="max is 60s"):
         run(src, tmp_path / "out.mp4", load_config(only=["stats"]))
 
 
 def test_trim(tmp_path):
-    src = make_video(tmp_path / "long.mp4", seconds=31, size="160x90", fps=5, audio=False)
+    src = make_video(tmp_path / "long.mp4", seconds=61, size="160x90", fps=5, audio=False)
     info = probe(run(src, tmp_path / "out.mp4", load_config("draft", trim=True, fps=5, only=["stats"])))
-    assert info.duration <= 30.3
+    assert 59 <= info.duration <= 60.3
 
 
 def test_cli_input_output_folders(tmp_path, monkeypatch):
