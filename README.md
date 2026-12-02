@@ -164,14 +164,14 @@ uv run paraphasia clip.mp4 --palette riso --invert --glitch-intensity 0.9
 | option                     |                                                                      | default        |
 | -------------------------- | -------------------------------------------------------------------- | -------------- |
 | `--seed N`                 | palette, inversion, look, grid (72 columns mostly, 60 or 90), glitch; a folder: N, N+1, … | random |
-| `--preset NAME\|FILE.yaml` | values drawn per seed from `src/paraphasia/presets/*.yaml` (fixed, `[low, high]` or `{choice: [a, b]}`); your options win. `soft`: glitch intensity 0–0.3, overlay 0.1–0.3, burn 1–3, words 0.15–0.9 | - |
+| `--preset NAME\|FILE.yaml` | values drawn per seed from `src/paraphasia/presets/*.yaml` (fixed, `[low, high]` or `{choice: [a, b]}`); your options win. `soft`: glitch intensity 0–0.3, overlay 0.1–0.3, burn 1–3, words 0.15–0.9, video 0.1–0.9 (many painted cells … few) | - |
 | `--palette NAME`           | `rose tangerine ultramarine signal riso lichen orchid kiln acid petrol blood sodium cobalt moss cerise mint` | the seed picks |
 | `--invert` / `--no-invert` | the palette's colour negative (yellow ↔ blue)                        | the seed picks |
 | `--font FILE`              | your own font (`.ttf` `.otf` `.ttc`): a path, or a name in `fonts/`, e.g. `FiraCode-Bold` | Fira Code, weights drawn |
 | `--burn N`                 | seconds for a sure word, loud and still, to burn out                 | 2.4            |
 | `--glitch-intensity N`     | cell glitch (0 = none)                                               | 0.5            |
 | `--words N`                | share of the possible words written (0 = none; a named thing keeps at least one) | 0.5 |
-| `--video N`                | share of the grid that shows the video (0 = none, 1 = all but the accents) | the seed picks |
+| `--video N`                | share of the grid that shows the video (0 = none, 1 = all but the accents); the most burnt cells keep the rest | the seed picks |
 | `--temperament NAME`       | push the look to extremes: `random` (one or two, by seed) or `video` / `text`, `huge` / `fine` cells, `flood` / `bare` colour; one per pair, several with a comma; wins over a preset's words and video, not over yours | none |
 | `--glitch-overlay N`       | light global glitch over the finished picture (0 = none)             | 0.25           |
 | `--seconds N`              | only the first N seconds                                             | whole clip     |

@@ -368,16 +368,17 @@ class Grid:
         p = self.pal
         a = (self.level / self.look.steps)[..., None]
         bg = self.ground(regions, a)
+        order = np.tile(BAYER, (self.ny // 4 + 1, self.nx // 4 + 1))[: self.ny, : self.nx]
         if self.look.burn == "pure":  # cell by cell, in a fixed order, no fade
-            order = np.tile(BAYER, (self.ny // 4 + 1, self.nx // 4 + 1))[: self.ny, : self.nx]
             burnt = self.e > 0.15 + 0.75 * order
             bg = np.where(burnt[..., None], p.burn, bg)
         else:
             burnt = self.e > GONE
         which = self.colour(regions)
         front = which >= 0
-        if self.look.front:
-            front = front | burnt
+        if self.look.front:  # the most burnt, in the share the windows leave
+            far = self.e - 0.75 * order
+            front = front | (burnt & (far > np.quantile(far, 1 - max(0.0, 1 - self.look.open - front.mean()))))
         # on a coloured ground its own hue would be lost: the accents are the others, and the strongest contrast
         hues = [self.hues[1], self.hues[2], p.paper] if self.look.ground in ("duo", "tinted") else self.hues
         for k, hue in enumerate(hues):

@@ -62,7 +62,7 @@ class Look:
     window: str = "none"
     open: float = 0.0  # share of the cells that may be windows
     reach: bool = False  # `open` was asked for: other cells join until it is reached
-    front: bool = False  # what is burnt stays in front of the windows
+    front: bool = False  # the most burnt cells stay in front of the windows, in the share these leave
     words: float = 1.0  # share of the possible words that are written (a named thing keeps at least one)
     detail: float = 0.0  # 0..1: how much the video's fine light shades the other cells
     dark: float = 1.0  # curve of the brightness: 1 = as measured, more = most cells on the dark end

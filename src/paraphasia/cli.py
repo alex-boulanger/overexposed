@@ -158,7 +158,7 @@ def _render(src: Path, seed: int, out_dir: Path, palette: str | None, invert: bo
     cell = grid.CELLS[int(rng.choice(len(grid.CELLS), p=grid.OFTEN))]
     lk = replace(look.draw(rng), words=words_share)
     if video is not None:
-        lk = replace(lk, open=video, reach=True)
+        lk = replace(lk, open=video, reach=True, front=True)
     # its own stream: without a temperament nothing else that the seed draws moves
     trng = np.random.default_rng([seed, 8])
     names = look.temperament(temperament, trng)
@@ -167,7 +167,7 @@ def _render(src: Path, seed: int, out_dir: Path, palette: str | None, invert: bo
     if asked[0] is not None:  # what was typed wins over the temperament
         lk = replace(lk, words=asked[0])
     if asked[1] is not None:
-        lk = replace(lk, open=asked[1], reach=True)
+        lk = replace(lk, open=asked[1], reach=True, front=True)
     g = grid.Grid(size, cell, pal, np.random.default_rng([seed, 1]), glitch_intensity, burn, font, lk)
     duration = min(info.duration, seconds or info.duration)
     console.print(f"{src.name}  seed [bold]{seed}[/]  {pal.name}{' inverted' if pal.inverted else ''}  {g.nx}×{g.ny} cells{'  temperament [bold]' + ' + '.join(names) + '[/]' if names else ''}")

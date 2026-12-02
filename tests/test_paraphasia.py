@@ -372,6 +372,7 @@ def test_preset():
     for s in range(50):
         v = cli._values(spec, s, none)
         assert 0 <= v["glitch_intensity"] <= 0.3 and 0.1 <= v["glitch_overlay"] <= 0.3 and 1 <= v["burn"] <= 3
+        assert 0.15 <= v["words"] <= 0.9 and 0.1 <= v["video"] <= 0.9
     assert cli._values(spec, 4, none) == cli._values(spec, 4, none) != cli._values(spec, 5, none)
     assert cli._values(spec, 4, {**none, "burn": 9.0})["burn"] == 9.0  # yours wins
     assert cli._values({}, 4, none) == cli.DEFAULTS
@@ -439,7 +440,7 @@ def test_every_temperament_draws_and_still_burns(name):
         pic = g.draw(out, (W, H), i / 12, video)
     assert pic.std() > 5
     if name == "video":
-        assert (np.abs(pic.astype(int) - g.pal.burn.astype(int)).max(2) < 3).mean() > 0.1
+        assert 0.02 < (np.abs(pic.astype(int) - g.pal.burn.astype(int)).max(2) < 3).mean() < 0.26  # some, never all
 
 
 @pytest.mark.parametrize("invert", [False, True])
@@ -451,3 +452,17 @@ def test_two_steps_are_not_brighter(invert):
         _, pic = play(g, [], 0, 6, mem=see.Memory(), img=cv2_noise())
         light[steps] = (pic @ palette.LUMA).mean()
     assert light[2] < 1.1 * light[6], light
+
+
+@pytest.mark.parametrize("share", [0.1, 0.5, 0.9])
+def test_the_burnt_never_take_the_videos_share(share):
+    lk = look.Look(window="sure", open=share, reach=True, front=True, burn="pure", rare=0.0)
+    g = grid.Grid((512, 640), (20, 30), pal(), np.random.default_rng(1), glitch=0, burn=0.8, look=lk)
+    mem, video = see.Memory(), np.full((640, 512, 3), (40, 200, 90), np.uint8)
+    for i in range(40):
+        out = mem.step(IMG, [see.Seen("wall", 0.9, disc(128, 160, 250))], i / 12, 1 / 12, 0.1)
+        g.step(IMG, out, 1.0, i / 12, 1 / 12)
+        pic = g.draw(out, (W, H), i / 12, video)
+    assert g.e.mean() > 0.9  # everything is burnt
+    raw = (np.abs(pic - grid.DIM * video.astype(float)).max(2) < 3).mean()
+    assert raw == pytest.approx(share, abs=0.15)
