@@ -22,8 +22,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from overexposed.chimera import BODIES, Singer, singer  # noqa: F401  (re-exported)
-from overexposed.scales import MODES  # noqa: F401  (re-exported)
+from shared.chimera import BODIES, Singer, singer  # noqa: F401  (re-exported)
+from shared.scales import MODES  # noqa: F401  (re-exported)
 
 LEAD, BIRD, SEAL, BASS = "human", "songbird", "seal", "bass"
 CHOIR = {"choir_low": "male", "choir_mid": "female", "choir_high": "child"}

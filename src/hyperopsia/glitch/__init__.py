@@ -15,11 +15,11 @@ from typing import Callable
 
 import numpy as np
 
-from pivision.ffmpeg import VideoWriter, read_frames
-from pivision.glitch import video
-from pivision.glitch.audio import glitch_audio
-from pivision.glitch.plan import Events, Signals, chaos, plan
-from pivision.render.hud import composite
+from hyperopsia.ffmpeg import VideoWriter, read_frames
+from hyperopsia.glitch import video
+from hyperopsia.glitch.audio import glitch_audio
+from hyperopsia.glitch.plan import Events, Signals, chaos, plan
+from hyperopsia.render.hud import composite
 
 STEPS = ("genloss", "datamosh", "bytes", "chroma", "audio")
 MAX_GENLOSS_PASSES = 6

@@ -3,7 +3,7 @@ xenolalia:
   hud: random
   strangeness: random
   sing: random
-pivision:
+hyperopsia:
   glitch_intensity: random
   glitch_step: random
   glitch_overlay: random

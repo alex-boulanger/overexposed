@@ -8,15 +8,15 @@ from typing import Annotated, Optional
 import typer
 from rich.console import Console
 
-from pivision import pipeline
-from pivision.config import MAX_DURATION, list_presets, load_config
-from pivision.ffmpeg import PivisionError, ffmpeg_version, has_encoder, probe, require_ffmpeg
-from pivision.reframe import Format, ReframeMode
+from hyperopsia import pipeline
+from hyperopsia.config import MAX_DURATION, list_presets, load_config
+from hyperopsia.ffmpeg import HyperopsiaError, ffmpeg_version, has_encoder, probe, require_ffmpeg
+from hyperopsia.reframe import Format, ReframeMode
 
 INPUT_DIR, OUTPUT_DIR = Path("input"), Path("output")
 VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"}
 
-app = typer.Typer(no_args_is_help=True, add_completion=False, help="Computer vision maxxing.")
+app = typer.Typer(add_completion=False, help="Computer vision maxxing.")
 console = Console()
 
 
@@ -29,24 +29,33 @@ def _csv(v: str | None) -> list[str] | None:
     return [x.strip() for x in v.split(",") if x.strip()] if v else None
 
 
-def _resolve_inputs(name: str | None) -> list[Path]:
-    """No name → every video in input/. Otherwise a path, or a file name inside input/."""
+def _resolve_inputs(name: str | None) -> tuple[list[Path], Path]:
+    """No name → every video in input/, → output/. A video (a path, or in input/) → it, → output/. A folder (a path,
+    or in input/) → its videos, → output/<folder>/."""
     if name is None:
         files = sorted(p for p in INPUT_DIR.glob("*") if p.suffix.lower() in VIDEO_EXTS)
         if not files:
-            raise PivisionError(f"no videos in {INPUT_DIR}/")
-        return files
+            raise HyperopsiaError(f"no videos in {INPUT_DIR}/")
+        return files, OUTPUT_DIR
     for candidate in (Path(name), INPUT_DIR / name):
         if candidate.is_file():
-            return [candidate]
-    raise PivisionError(f"not found: {name} (nor {INPUT_DIR / name})")
+            return [candidate], OUTPUT_DIR
+        if candidate.is_dir():
+            files = sorted(p for p in candidate.iterdir() if p.suffix.lower() in VIDEO_EXTS)
+            if not files:
+                raise HyperopsiaError(f"no videos in {candidate}/")
+            return files, OUTPUT_DIR / candidate.name
+    raise HyperopsiaError(f"not found: {name} (nor {INPUT_DIR / name})")
 
 
 @app.command()
 def run(
-    name: Annotated[Optional[str], typer.Argument(help="Video in input/ (or a path). Omit to process all of input/.")] = None,
+    name: Annotated[Optional[str], typer.Argument(help="Video or folder in input/ (or a path). Omit for all of input/.")] = None,
+    doctor_: Annotated[bool, typer.Option("--doctor", help="Check the local environment, then stop.")] = False,
+    models_: Annotated[bool, typer.Option("--download-models", help="Download all model weights into models/ (then offline), then stop.")] = False,
+    probe_: Annotated[bool, typer.Option("--probe", help="Show the inputs' info and whether they fit 60 s, then stop.")] = False,
     preset: Annotated[str, typer.Option("--preset", help="Preset name or YAML path.")] = "default",
-    format: Annotated[Optional[Format], typer.Option("--format", help="reel (9:16) or post (4:5).")] = None,
+    format: Annotated[Optional[Format], typer.Option("--format", help="reel (9:16, default) or post (4:5).")] = None,
     ratio: Annotated[Optional[str], typer.Option("--ratio", help="Any W:H, e.g. 1:1, 16:9 (overrides --format).")] = None,
     reframe: Annotated[Optional[ReframeMode], typer.Option("--reframe", help="crop or blurfill.")] = None,
     fps: Annotated[Optional[float], typer.Option("--fps", help="Output fps (max 30).")] = None,
@@ -77,6 +86,12 @@ def run(
     anchor: Annotated[Optional[float], typer.Option("--anchor", help="Source share always mixed back in (0.05-1).")] = None,
 ) -> None:
     """Process video(s) from input/ into output/."""
+    if doctor_:
+        return doctor()
+    if models_:
+        return models()
+    if probe_:
+        return probe_cmd(name)
     try:
         cfg = load_config(
             preset, format=format, ratio=ratio, reframe=reframe, fps=fps, trim=trim, draft=draft, seed=seed,
@@ -85,33 +100,31 @@ def run(
             feedback=feedback, feedback_mode=feedback_mode, echo=echo, generations=generations, anchor=anchor,
             glitch_step=None if glitch_step is None else ([] if glitch_step == "none" else _csv(glitch_step)),
         )
-        inputs = _resolve_inputs(name)
-    except (PivisionError, ValueError) as err:
+        inputs, out_dir = _resolve_inputs(name)
+    except (HyperopsiaError, ValueError) as err:
         _fail(err)
     failed = 0
+    out_dir.mkdir(parents=True, exist_ok=True)
     for src in inputs:
-        output = OUTPUT_DIR / f"{src.stem}_{time.strftime('%Y%m%d-%H%M%S')}.mp4"
+        output = out_dir / f"{src.stem}_{time.strftime('%Y%m%d-%H%M%S')}.mp4"
         console.print(f"[bold]{src.name}[/]")
         t0 = time.perf_counter()
         try:
             pipeline.run(src, output, cfg, console)
             console.print(f"[green]done[/] {output}  [dim]({time.perf_counter() - t0:.1f}s)[/]")
-        except (PivisionError, ValueError) as err:
+        except (HyperopsiaError, ValueError) as err:
             console.print(f"[bold red]ERROR[/] {err}")
             failed += 1
     if failed:
         raise typer.Exit(1)
 
 
-@app.command("probe")
-def probe_cmd(
-    name: Annotated[Optional[str], typer.Argument(help="Video in input/ (or a path). Omit for all.")] = None,
-) -> None:
+def probe_cmd(name: str | None) -> None:
     """Show input info and whether it fits the 60s limit."""
     try:
         require_ffmpeg()
-        infos = [probe(p) for p in _resolve_inputs(name)]
-    except PivisionError as err:
+        infos = [probe(p) for p in _resolve_inputs(name)[0]]
+    except HyperopsiaError as err:
         _fail(err)
     for info in infos:
         ok = info.duration <= MAX_DURATION + 0.05
@@ -122,7 +135,6 @@ def probe_cmd(
         )
 
 
-@app.command()
 def doctor() -> None:
     """Check the local environment."""
     console.print(f"python   {platform.python_version()} ({platform.machine()})")
@@ -130,22 +142,21 @@ def doctor() -> None:
         require_ffmpeg()
         console.print(f"ffmpeg   {ffmpeg_version()}")
         console.print(f"libx264  {'[green]yes[/]' if has_encoder('libx264') else '[red]missing[/]'}")
-    except PivisionError as err:
+    except HyperopsiaError as err:
         console.print(f"ffmpeg   [red]{err}[/]")
     console.print(f"presets  {', '.join(list_presets())}")
     try:
-        from pivision.device import best_device
+        from hyperopsia.device import best_device
 
         console.print(f"device   {best_device()}")
     except ImportError:
         console.print("device   [red]torch missing[/]")
 
 
-@app.command()
 def models() -> None:
     """Download all model weights into models/ (then everything runs offline)."""
-    from pivision import analyze
-    from pivision.device import best_device
+    from hyperopsia import analyze
+    from hyperopsia.device import best_device
 
     with console.status("downloading / loading models"):
         built = analyze.build({})

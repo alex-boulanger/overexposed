@@ -16,13 +16,13 @@ from PIL import ImageFont
 from rich.console import Console
 from rich.progress import track
 
-from overexposed.media import MediaError, VideoWriter, extract_audio, ffmpeg, probe, read_frames, require_ffmpeg
-from overexposed.reframe import Format, Reframer, ReframeMode, output_size
-from pivision import glitch as mosh
-from pivision.glitch import Signals
+from shared.media import MediaError, VideoWriter, extract_audio, ffmpeg, probe, read_frames, require_ffmpeg
+from shared.reframe import Format, Reframer, ReframeMode, output_size
+from hyperopsia import glitch as mosh
+from hyperopsia.glitch import Signals
 from paraphasia import grid, look, see
 from paraphasia.palette import PALETTES, pick
-from xenolalia.presets import draw
+from shared.presets import draw
 
 INPUT_DIR, OUTPUT_DIR, FONT_DIR = Path("input"), Path("output"), Path("fonts")
 PRESET_DIR = Path(__file__).parent / "presets"
@@ -53,23 +53,23 @@ DEFAULTS = {"palette": None, "invert": None, "burn": grid.BURN, "glitch_intensit
             "words": 0.5, "video": None, "temperament": None}
 
 
-def _preset(name: str) -> dict:
+def _preset(name: str, folder: Path = PRESET_DIR, defaults: dict = DEFAULTS) -> dict:
     """option → a fixed value, a [low, high] range, or {choice: [...]}"""
-    path = Path(name) if name.endswith((".yaml", ".yml")) else PRESET_DIR / f"{name}.yaml"
+    path = Path(name) if name.endswith((".yaml", ".yml")) else folder / f"{name}.yaml"
     if not path.exists():
-        raise MediaError(f"unknown preset '{name}' (available: {', '.join(sorted(p.stem for p in PRESET_DIR.glob('*.yaml')))})")
+        raise MediaError(f"unknown preset '{name}' (available: {', '.join(sorted(p.stem for p in folder.glob('*.yaml')))})")
     spec = yaml.safe_load(path.read_text()) or {}
-    bad = set(spec) - set(DEFAULTS)
+    bad = set(spec) - set(defaults)
     if bad:
-        raise MediaError(f"preset {path.name}: unknown options {', '.join(sorted(bad))} ({', '.join(DEFAULTS)})")
+        raise MediaError(f"preset {path.name}: unknown options {', '.join(sorted(bad))} ({', '.join(defaults)})")
     return spec
 
 
-def _values(spec: dict, seed: int, given: dict) -> dict:
+def _values(spec: dict, seed: int, given: dict, defaults: dict = DEFAULTS) -> dict:
     """What was given, else what the preset draws for this seed, else the defaults."""
     rng = np.random.default_rng(np.random.SeedSequence([seed, 7]))
     drawn = {k: draw(k, v, rng) for k, v in spec.items()}
-    return {k: given[k] if given[k] is not None else drawn.get(k, d) for k, d in DEFAULTS.items()}
+    return {k: given[k] if given[k] is not None else drawn.get(k, d) for k, d in defaults.items()}
 
 
 def _font(name: str) -> Path:
@@ -111,7 +111,7 @@ def run(
     glitch_intensity: Annotated[Optional[float], typer.Option("--glitch-intensity", min=0, max=1, help="Cell glitch strength, 0 = none (0.5).")] = None,
     glitch_overlay: Annotated[Optional[float], typer.Option("--glitch-overlay", min=0, max=1, help="Light global glitch over the finished picture, 0 = none (0.25).")] = None,
     seconds: Annotated[Optional[float], typer.Option("--seconds", help="Only the first N seconds.", min=0.5)] = None,
-    format: Annotated[Format, typer.Option("--format", help="reel (9:16) or post (4:5).")] = Format.post,
+    format: Annotated[Format, typer.Option("--format", help="reel (9:16) or post (4:5).")] = Format.reel,
     ratio: Annotated[Optional[str], typer.Option("--ratio", help="Any W:H, e.g. 1:1, 16:9 (overrides --format).")] = None,
 ) -> None:
     """A video as a grid of the machine's words: colour is motion, stillness burns out."""
@@ -236,7 +236,7 @@ def _write(src: Path, info, out: Path, size: tuple[int, int], duration: float, a
 
 def _global_glitch(raw: Path, out: Path, work: Path, size: tuple[int, int], audio: Path | None, signals: Signals, seed: int,
                    amount: float) -> None:
-    """pivision's datamosh and byte corruption, lightly, over everything. The sound stays clean."""
+    """hyperopsia's datamosh and byte corruption, lightly, over everything. The sound stays clean."""
     w, h = size
     with VideoWriter(work / "none.mkv", width=2 * w, height=h, fps=2 * FPS, codec_args=mosh.HUD_LOSSLESS) as hud:
         blank = np.zeros((h, 2 * w, 3), np.uint8)

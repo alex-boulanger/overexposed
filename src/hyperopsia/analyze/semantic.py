@@ -7,9 +7,9 @@ from typing import Any
 import cv2
 import numpy as np
 
-from pivision.analyze.base import Analyzer, FrameCtx, Obs
-from pivision.analyze.yolo import _conf, _load
-from pivision.device import MODELS_DIR, fetch, resolve_device, weights
+from hyperopsia.analyze.base import Analyzer, FrameCtx, Obs
+from hyperopsia.analyze.yolo import _conf, _load
+from hyperopsia.device import MODELS_DIR, fetch, resolve_device, weights
 
 YOLOE_PF = "yoloe-26n-seg-pf.pt"  # prompt-free: ~4.6k classes (RAM++ tag list)
 

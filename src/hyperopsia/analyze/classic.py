@@ -7,7 +7,7 @@ from typing import Any
 import cv2
 import numpy as np
 
-from pivision.analyze.base import Analyzer, FrameCtx, Obs
+from hyperopsia.analyze.base import Analyzer, FrameCtx, Obs
 
 
 def _gray(img: np.ndarray) -> np.ndarray:

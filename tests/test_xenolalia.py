@@ -4,8 +4,8 @@ import json
 import numpy as np
 import pytest
 
-from overexposed import chimera, ipa
-from overexposed.hud import ChimeraHud, HudData, Phone
+from shared import chimera, ipa
+from shared.hud import ChimeraHud, HudData, Phone
 from xenolalia import speech
 from xenolalia.listen import RATE, Performance
 

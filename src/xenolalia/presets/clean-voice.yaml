@@ -1,9 +1,9 @@
-# xenolalia → pivision: the new voice is never glitched; the look changes every run.
+# xenolalia → hyperopsia: the new voice is never glitched; the look changes every run.
 # A value is fixed, a [low, high] range drawn each run, or `random` (the option's whole range).
 xenolalia:
   hud: true
   sing: random
-pivision:
+hyperopsia:
   glitch_audio: 0
   glitch_intensity: [0, 0.5]
   glitch_step: random   # a random set of steps

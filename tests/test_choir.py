@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from overexposed import chimera, ipa
+from shared import chimera, ipa
 from xenolalia import choir, transcribe as T
 
 CHORDS = [(0.5, 2.0, (48, 55, 64)), (2.5, 4.5, (50, 57, 65))]

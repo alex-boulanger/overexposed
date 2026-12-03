@@ -58,9 +58,9 @@ class Eye:
     """YOLOE, prompt-free, with its masks."""
 
     def __init__(self, device: str = "auto") -> None:
-        from pivision.analyze.semantic import YOLOE_PF
-        from pivision.analyze.yolo import _load
-        from pivision.device import resolve_device
+        from hyperopsia.analyze.semantic import YOLOE_PF
+        from hyperopsia.analyze.yolo import _load
+        from hyperopsia.device import resolve_device
 
         self.model, self.device = _load(YOLOE_PF), resolve_device(device)
 

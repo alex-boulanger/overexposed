@@ -1,10 +1,10 @@
 import numpy as np
 import pytest
 
-from pivision.analyze.base import FrameCtx, Obs
-from pivision.config import load_config
-from pivision.render.hud import Minimap, Renderer
-from pivision.render.layout import BOXES, LABEL_AT, LABELS, Layout, draw_layout, fixed
+from hyperopsia.analyze.base import FrameCtx, Obs
+from hyperopsia.config import load_config
+from hyperopsia.render.hud import Minimap, Renderer
+from hyperopsia.render.layout import BOXES, LABEL_AT, LABELS, Layout, draw_layout, fixed
 
 
 def _results():
@@ -116,7 +116,7 @@ def test_panels_stay_out_of_the_middle():
 
 
 def test_keep_two():
-    from pivision.render.layout import keep
+    from hyperopsia.render.layout import keep
 
     lay = Layout(slots={"stats": "tl", "ticker": "bl", "palette": "tr", "histogram": "br"}, chrome={"timecode", "rulers"})
     two = keep(lay, 2, np.random.default_rng(0))

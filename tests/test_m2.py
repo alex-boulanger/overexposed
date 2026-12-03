@@ -1,12 +1,12 @@
 import numpy as np
 import pytest
 
-from pivision import pipeline
-from pivision.config import load_config
-from pivision.glitch import video
-from pivision.glitch.audio import glitch_audio, read_wav, write_wav
-from pivision.glitch.plan import Signals, plan
-from pivision.ffmpeg import PivisionError, probe
+from hyperopsia import pipeline
+from hyperopsia.config import load_config
+from hyperopsia.glitch import video
+from hyperopsia.glitch.audio import glitch_audio, read_wav, write_wav
+from hyperopsia.glitch.plan import Signals, plan
+from hyperopsia.ffmpeg import HyperopsiaError, probe
 from tests.test_m0 import make_video
 
 
@@ -84,8 +84,8 @@ def test_unknown_glitch_step():
 
 
 def test_hud_matte_roundtrip():
-    from pivision.analyze import FrameCtx, Obs
-    from pivision.render.hud import Renderer, composite
+    from hyperopsia.analyze import FrameCtx, Obs
+    from hyperopsia.render.hud import Renderer, composite
 
     r = Renderer((540, 960))
     ctx = FrameCtx(idx=0, t=0, fps=30, n_frames=1, out_size=(540, 960), scale=1.5, density=1.0,
@@ -108,7 +108,7 @@ def test_top_glitch_toggle(tmp_path, top):
 
 
 def test_chaos_curve_jumps():
-    from pivision.glitch.plan import chaos
+    from hyperopsia.glitch.plan import chaos
 
     lv = chaos(900, 30, 0.6, np.random.default_rng(3))
     assert lv.min() == 0 and lv.max() == pytest.approx(0.6) and (lv <= 0.6 + 1e-9).all()
@@ -119,7 +119,7 @@ def test_chaos_curve_jumps():
 
 
 def test_chaos_plan_breaks_only_where_up():
-    from pivision.glitch.plan import chaos
+    from hyperopsia.glitch.plan import chaos
 
     lv = chaos(90, 30, 0.9, np.random.default_rng(5))
     ev = plan(signals(), 30, 0.9, np.random.default_rng(1), level=lv)
@@ -137,10 +137,10 @@ def test_pipeline_chaos_visual(tmp_path):
 
 
 def test_overlay_goes_on_top(tmp_path):
-    """Another tool's HUD layer (colour | alpha) is drawn over pivision's HUD, in its box."""
+    """Another tool's HUD layer (colour | alpha) is drawn over hyperopsia's HUD, in its box."""
     import cv2
 
-    from pivision.ffmpeg import VideoWriter, read_frames
+    from hyperopsia.ffmpeg import VideoWriter, read_frames
 
     src = make_video(tmp_path / "in.mp4", seconds=1, size="320x400")
     w, h = 320, 400

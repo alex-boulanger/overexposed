@@ -1,5 +1,5 @@
 [project]
-name = "pivision"
+name = "overexposed"
 version = "0.1.0"
 description = "Computer vision maxxing: absurdly too much CV, feedback loops, codec glitch."
 requires-python = ">=3.12,<3.13"
@@ -22,11 +22,12 @@ dependencies = [
 ]
 
 [project.scripts]
-pivision = "pivision.cli:app"
+hyperopsia = "hyperopsia.cli:app"
 exovox = "exovox.cli:app"
 xenolalia = "xenolalia.cli:app"
 harvest = "harvest.cli:app"
 paraphasia = "paraphasia.cli:app"
+autophagia = "autophagia.cli:app"
 
 [dependency-groups]
 dev = ["pytest>=8.0"]
@@ -36,7 +37,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/overexposed", "src/pivision", "src/exovox", "src/xenolalia", "src/harvest", "src/paraphasia"]
+packages = ["src/shared", "src/hyperopsia", "src/exovox", "src/xenolalia", "src/harvest", "src/paraphasia", "src/autophagia"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

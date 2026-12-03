@@ -69,12 +69,12 @@ class HudData:
 
 PARTS = ("mouth", "voice")  # mouth: vocal tract + articulator values; voice: heard/spoken IPA + pitch
 CORNERS = ("tl", "tr", "bl", "br")
-BOX_W, BOX_H = 0.38, 0.2  # of the frame: a corner box, clear of the middle (like pivision's panels)
+BOX_W, BOX_H = 0.38, 0.2  # of the frame: a corner box, clear of the middle (like hyperopsia's panels)
 MARGIN = 0.035  # of the frame width
 
 
 class ChimeraHud:
-    """One boxed panel in a corner, like pivision's: `mouth` or `voice` (seeded, with the corner)."""
+    """One boxed panel in a corner, like hyperopsia's: `mouth` or `voice` (seeded, with the corner)."""
 
     def __init__(self, data: HudData, size: tuple[int, int], rng: np.random.Generator | None = None,
                  part: str | None = None, corner: str | None = None) -> None:
@@ -94,12 +94,12 @@ class ChimeraHud:
 
     @property
     def rect(self) -> tuple[float, float, float, float]:
-        """x, y, w, h as shares of the frame (pivision keeps out of it)."""
+        """x, y, w, h as shares of the frame (hyperopsia keeps out of it)."""
         return self.x0 / self.w, self.y0 / self.h, self.bw / self.w, self.bh / self.h
 
     def layer(self, t: float) -> tuple[np.ndarray, np.ndarray]:
         """The HUD alone → (premultiplied BGR, alpha): drawn on black and on white, the difference is the matte
-        (for a tool that composites it itself, e.g. pivision over its own HUD)."""
+        (for a tool that composites it itself, e.g. hyperopsia over its own HUD)."""
         black = np.zeros((self.h, self.w, 3), np.uint8)
         white = np.full((self.h, self.w, 3), 255, np.uint8)
         self.draw(black, t)

@@ -1,6 +1,6 @@
 import pytest
 
-from pivision import cache
+from hyperopsia import cache
 
 
 @pytest.fixture(autouse=True)

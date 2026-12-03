@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from harvest import analyze, select
-from overexposed.media import probe
+from shared.media import probe
 
 SCENES = (35, 40, 30, 45)  # s; hard cuts between them
 

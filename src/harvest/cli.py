@@ -14,7 +14,7 @@ from rich.console import Console
 from rich.table import Table
 
 from harvest import analyze, select
-from overexposed.media import MediaError, ffmpeg, probe, require_ffmpeg
+from shared.media import MediaError, ffmpeg, probe, require_ffmpeg
 
 RAW_DIR, DONE_DIR, INPUT_DIR = Path("raw"), Path("raw/done"), Path("input")
 VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"}

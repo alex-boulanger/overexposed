@@ -7,8 +7,8 @@ from pathlib import Path
 
 import numpy as np
 
-from pivision.ffmpeg import ffmpeg
-from pivision.glitch.plan import Events
+from hyperopsia.ffmpeg import ffmpeg
+from hyperopsia.glitch.plan import Events
 
 
 def read_wav(path: Path) -> tuple[np.ndarray, int]:

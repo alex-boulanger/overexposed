@@ -20,10 +20,10 @@ from rich.progress import BarColumn, MofNCompleteColumn, Progress, TextColumn, T
 
 from exovox import mix, render, synth
 from exovox.compose import CHOIR, VOICES, compose
-from overexposed.reframe import Format, output_size
+from shared.reframe import Format, output_size
 
 OUTPUT_DIR = Path("output")
-INPUT_DIR = Path("input")  # pivision's input: --to-input drops the result there for datamoshing
+INPUT_DIR = Path("input")  # hyperopsia's input: --to-input drops the result there for datamoshing
 FPS = 30
 
 app = typer.Typer(add_completion=False, no_args_is_help=False)
@@ -35,15 +35,15 @@ def main(
     seed: Annotated[Optional[int], typer.Option("--seed", help="Everything derives from it (default: random).")] = None,
     duration: Annotated[float, typer.Option("--duration", help="Loop length in seconds (4-120).", min=4, max=120)] = 30.0,
     scale: Annotated[str, typer.Option("--scale", help="random, major, minor, diatonic, microtonal.")] = "random",
-    format: Annotated[Format, typer.Option("--format", help="post (4:5) or reel (9:16).")] = Format.post,
+    format: Annotated[Format, typer.Option("--format", help="reel (9:16) or post (4:5).")] = Format.reel,
     ratio: Annotated[Optional[str], typer.Option("--ratio", help="Any W:H, e.g. 1:1 (overrides --format).")] = None,
     draft: Annotated[bool, typer.Option("--draft", help="Half resolution, for quick looks.")] = False,
-    to_input: Annotated[bool, typer.Option("--to-input", help="Also copy the result to input/ for pivision.")] = False,
+    to_input: Annotated[bool, typer.Option("--to-input", help="Also copy the result to input/ for hyperopsia.")] = False,
     keep: Annotated[bool, typer.Option("--keep", help="Keep stems, scores and the mix in runs/.")] = False,
     name: Annotated[Optional[str], typer.Option("--name", help="Output file stem.")] = None,
 ) -> None:
     """Compose, sing (Chimera), mix, render (GLSL) and encode one piece."""
-    from overexposed.media import VideoWriter, require_ffmpeg
+    from shared.media import VideoWriter, require_ffmpeg
 
     t_start = time.perf_counter()
     try:

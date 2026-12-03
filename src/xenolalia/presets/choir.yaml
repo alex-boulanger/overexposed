@@ -2,7 +2,7 @@
 xenolalia:
   mode: choir
   sing: [0.2, 0.6]
-pivision:
+hyperopsia:
   reframe: blurfill
   glitch_audio: 0
   glitch_intensity: [0, 0.4]

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from pivision.analyze.base import Analyzer, FrameCtx, Obs
-from pivision.analyze.classic import Corners, Edges, Flow, Lines, Orb, Palette, Stats
-from pivision.analyze.semantic import Classify, Clip, Faces, YoloE
-from pivision.analyze.yolo import YoloPose, YoloSeg
+from hyperopsia.analyze.base import Analyzer, FrameCtx, Obs
+from hyperopsia.analyze.classic import Corners, Edges, Flow, Lines, Orb, Palette, Stats
+from hyperopsia.analyze.semantic import Classify, Clip, Faces, YoloE
+from hyperopsia.analyze.yolo import YoloPose, YoloSeg
 
 REGISTRY: dict[str, type[Analyzer]] = {
     cls.name: cls for cls in (YoloSeg, YoloE, YoloPose, Faces, Classify, Clip, Flow, Edges, Corners, Orb, Lines, Palette, Stats)

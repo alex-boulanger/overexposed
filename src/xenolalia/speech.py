@@ -16,10 +16,10 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from overexposed import chimera, ipa
-from overexposed.audio import convolve, eq, impulse, lufs, soft_clip
-from overexposed.scales import MODES
-from overexposed.hud import Phone
+from shared import chimera, ipa
+from shared.audio import convolve, eq, impulse, lufs, soft_clip
+from shared.scales import MODES
+from shared.hud import Phone
 from xenolalia.listen import RATE, Performance
 
 LUFS = -16.0

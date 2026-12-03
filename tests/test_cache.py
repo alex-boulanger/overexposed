@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from pivision import analyze, cache, pipeline
-from pivision.config import load_config
+from hyperopsia import analyze, cache, pipeline
+from hyperopsia.config import load_config
 from tests.test_m0 import make_video
 
 
@@ -45,7 +45,7 @@ def test_cache_miss_or_bypass(tmp_path, monkeypatch, change):
 def test_failed_run_is_not_published(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     src = make_video(tmp_path / "in.mp4", seconds=1, size="320x180", audio=False)
-    from pivision import glitch
+    from hyperopsia import glitch
 
     monkeypatch.setattr(glitch, "apply", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("x")))
     with pytest.raises(RuntimeError):

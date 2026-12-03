@@ -19,11 +19,11 @@ import numpy as np
 from rich.console import Console
 from rich.progress import BarColumn, MofNCompleteColumn, Progress, TextColumn, TimeRemainingColumn
 
-from pivision import __version__, analyze, cache, feedback, glitch
-from pivision.analyze import FrameCtx, Obs
-from pivision.config import MAX_DURATION, Config
-from pivision.ffmpeg import (
-    PivisionError,
+from hyperopsia import __version__, analyze, cache, feedback, glitch
+from hyperopsia.analyze import FrameCtx, Obs
+from hyperopsia.config import MAX_DURATION, Config, resolve
+from hyperopsia.ffmpeg import (
+    HyperopsiaError,
     VideoInfo,
     VideoWriter,
     extract_audio,
@@ -31,9 +31,9 @@ from pivision.ffmpeg import (
     read_frames,
     require_ffmpeg,
 )
-from pivision.reframe import Reframer, output_size
-from pivision.render.hud import Minimap, Renderer, composite
-from pivision.render.layout import draw_layout, fixed, keep
+from hyperopsia.reframe import Reframer, output_size
+from hyperopsia.render.hud import Minimap, Renderer, composite
+from hyperopsia.render.layout import draw_layout, fixed, keep
 
 DRAFT_FPS = 12.0
 ANALYSIS_SEED = 0
@@ -53,7 +53,7 @@ def plan(info: VideoInfo, cfg: Config) -> Plan:
     duration = info.duration
     if duration > MAX_DURATION + 0.05:
         if not cfg.trim:
-            raise PivisionError(
+            raise HyperopsiaError(
                 f"input is {duration:.1f}s, max is {MAX_DURATION:.0f}s (use --trim to cut it)"
             )
         duration = MAX_DURATION
@@ -82,7 +82,8 @@ def run(input_path: Path, output_path: Path, cfg: Config, console: Console | Non
     require_ffmpeg()
     if cfg.seed is None:
         cfg = cfg.model_copy(update={"seed": secrets.randbelow(1_000_000)})
-    console.print(f"[dim]seed[/] {cfg.seed}")
+    cfg, drawn = resolve(cfg)
+    console.print(f"[dim]seed[/] {cfg.seed}" + "".join(f"  {k} {v}" for k, v in drawn.items()))
 
     @memo
     def analyzers() -> list[analyze.Analyzer]:  # loaded on first need (a cache hit needs none)
@@ -98,7 +99,7 @@ def run(input_path: Path, output_path: Path, cfg: Config, console: Console | Non
             gdir = Path("runs") / (time.strftime("%Y%m%d-%H%M%S") + "-generations")
             gdir.mkdir(parents=True, exist_ok=True)
         else:
-            gdir = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="pivision-gen-")))
+            gdir = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="hyperopsia-gen-")))
         anchor = gdir / "anchor.mkv"  # generation 0's reframed clean source
         cur = input_path
         for g in range(cfg.generations):
@@ -153,7 +154,7 @@ def _run(input_path: Path, output_path: Path, cfg: Config, console: Console,
             work = Path("runs") / (time.strftime("%Y%m%d-%H%M%S") + (f"-g{generation + 1}" if cfg.generations > 1 else ""))
             work.mkdir(parents=True, exist_ok=True)
         else:
-            work = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="pivision-")))
+            work = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="hyperopsia-")))
         stack.callback(lambda: recorder is not None and recorder.abort())  # incomplete run: never published
         obs_log = stack.enter_context((work / "observations.jsonl").open("w")) if cfg.keep_intermediates else None
 
@@ -265,7 +266,7 @@ def _run(input_path: Path, output_path: Path, cfg: Config, console: Console,
         if anchor_in is not None:
             anchor_in.close()
         if written == 0:
-            raise PivisionError("decoded 0 frames")
+            raise HyperopsiaError("decoded 0 frames")
 
         progress.update(task, description="glitch", total=None)
         report = glitch.apply(
@@ -298,7 +299,7 @@ def _run(input_path: Path, output_path: Path, cfg: Config, console: Console,
 
 def _write_metadata(path: Path, inp: Path, out: Path, info: VideoInfo, p: Plan, cfg: Config, frames: int, glitch_report: dict) -> None:
     meta = {
-        "pivision": __version__,
+        "hyperopsia": __version__,
         "python": platform.python_version(),
         "input": {**asdict(info), "path": str(inp)},
         "output": {"path": str(out), "width": p.out_size[0], "height": p.out_size[1], "fps": p.fps, "frames": frames},

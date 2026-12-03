@@ -7,8 +7,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from pivision.ffmpeg import ffmpeg
-from pivision.glitch.plan import Events
+from hyperopsia.ffmpeg import ffmpeg
+from hyperopsia.glitch.plan import Events
 
 VOP = b"\x00\x00\x01\xb6"  # MPEG-4 Part 2 VOP start code
 I_VOP, P_VOP = 0, 1
@@ -29,7 +29,7 @@ def genloss(src: Path, work: Path, *, passes: int, size: tuple[int, int]) -> Pat
 
 def blend_by(clean: Path, lossy: Path, weight: np.ndarray, out: Path, *, fps: float, size: tuple[int, int]) -> Path:
     """Per frame: clean·(1-w) + lossy·w (lossless). Lets a whole-video effect follow a per-frame curve."""
-    from pivision.ffmpeg import VideoWriter, read_frames
+    from hyperopsia.ffmpeg import VideoWriter, read_frames
 
     w, h = size
     dur = len(weight) / fps + 1

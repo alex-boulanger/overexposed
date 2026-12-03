@@ -33,6 +33,8 @@ BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]])
 DIM = 0.72  # the video behind the windows, so its whites don't drown the palette
 HOT = (0.5, 0.22, 0.06)  # heat of each hue
 SURE, UNSURE = 0.6, 0.5  # confidence at which a region is written in 2×2 letters / goes back to small
+AREA = 2.5  # cells: how far motion spreads when the video opens
+HOLD_AREA = 0.08  # per tick: how fast the open areas follow it (about a second)
 REST = 1.2  # s between two breaks (a cut doesn't wait): words are readable most of the time
 BIG = 0.02  # share of the cells a region needs for its change of mind to break the picture
 BLOCK = (3, 4)  # rows, columns of a macroblock
@@ -70,6 +72,8 @@ class Grid:
         self.minds: dict[int, float] = {}
         # the frozen part: until when, what it shows, how far it has slid
         self.until, self.slide = np.zeros(z), np.zeros((*z, 2))
+        self.calm: np.ndarray | None = None
+        self.area: np.ndarray | None = None
         self.shown: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None
         self.held: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None
         self.events, self.last = 0, -9.0
@@ -327,13 +331,27 @@ class Grid:
             h = cv2.blur(self.heat.astype(np.float32), (5, 5))
             most = min(1.0, self.look.open / free.mean())
             out |= free & (h > max(HOT[2], float(np.quantile(h[free], 1 - most))))
-        if out.mean() > self.look.open:  # too many: the ones the Bayer order keeps, so it thins evenly
-            order = np.tile(BAYER, (self.ny // 4 + 1, self.nx // 4 + 1))[: self.ny, : self.nx]
-            out &= order < self.look.open / out.mean()
+        # too many or too few: in whole areas, not one cell in two — the video opens first where things move
+        order = self._areas()
+        if out.mean() > self.look.open:
+            out &= order >= np.quantile(order[out], 1 - self.look.open / out.mean())
         elif self.look.reach and out.mean() < self.look.open:
-            order = np.tile(BAYER, (self.ny // 4 + 1, self.nx // 4 + 1))[: self.ny, : self.nx]
-            out |= free & (order < (self.look.open - out.mean()) / max((free & ~out).mean(), 1e-9))
+            left = free & ~out
+            k = min(1.0, (self.look.open - out.mean()) * out.size / max(left.sum(), 1))
+            if k > 0 and left.any():
+                out |= left & (order >= np.quantile(order[left], 1 - k))
         return out
+
+    def _areas(self) -> np.ndarray:
+        """Which cells open first: motion spread over a few cells and held about a second (measured), and a fixed
+        slow ripple of the seed's for the order among still cells."""
+        if self.calm is None:
+            ripple = self.rng.random((max(2, self.ny // 6), max(2, self.nx // 6))).astype(np.float32)
+            self.calm = cv2.resize(ripple, (self.nx, self.ny), interpolation=cv2.INTER_CUBIC)
+        spread = cv2.GaussianBlur(self.heat.astype(np.float32), (0, 0), AREA)
+        now = spread / max(float(spread.max()), 1e-6) + 0.35 * self.calm
+        self.area = now if self.area is None else self.area + HOLD_AREA * (now - self.area)
+        return self.area
 
     def _ramp(self, stops: list[np.ndarray], a: np.ndarray) -> np.ndarray:
         """Colours along evenly spaced stops; a in 0..1 (…, 1)."""

@@ -3,11 +3,11 @@ import json
 import numpy as np
 import pytest
 
-from pivision import analyze, pipeline
-from pivision.analyze import FrameCtx, Obs
-from pivision.config import load_config
-from pivision.ffmpeg import PivisionError, probe
-from pivision.render.hud import Minimap, Renderer
+from hyperopsia import analyze, pipeline
+from hyperopsia.analyze import FrameCtx, Obs
+from hyperopsia.config import load_config
+from hyperopsia.ffmpeg import HyperopsiaError, probe
+from hyperopsia.render.hud import Minimap, Renderer
 from tests.test_m0 import make_video
 
 CLASSIC = ["flow", "edges", "corners", "orb", "lines", "palette", "stats"]
@@ -53,7 +53,7 @@ def test_classic_analyzers_emit_and_render():
 def test_module_selection():
     assert {m for m, o in load_config(only=["flow"]).modules.items() if o["enabled"]} == {"flow"}
     assert load_config(off=["pose"]).modules["pose"]["enabled"] is False
-    with pytest.raises(PivisionError, match="unknown modules"):
+    with pytest.raises(HyperopsiaError, match="unknown modules"):
         load_config(only=["nope"])
 
 

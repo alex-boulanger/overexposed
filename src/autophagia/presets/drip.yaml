@@ -1,0 +1,4 @@
+# long wakes that burn, few words
+trail: [5, 9]
+burn: [1.5, 3]
+marks: {choice: [true, false]}

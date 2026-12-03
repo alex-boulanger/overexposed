@@ -11,7 +11,7 @@ import numpy as np
 import soundfile as sf
 from scipy import signal
 
-from overexposed.media import ffmpeg, probe, read_frames
+from shared.media import ffmpeg, probe, read_frames
 
 FPS = 4  # analysis frames per second
 SIZE = (320, 180)

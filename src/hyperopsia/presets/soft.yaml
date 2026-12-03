@@ -1,0 +1,4 @@
+glitch_intensity: [0, 0.2]
+glitch_overlay: [0, 0.2]
+glitch_chaos: true
+feedback: [0, 0.3]

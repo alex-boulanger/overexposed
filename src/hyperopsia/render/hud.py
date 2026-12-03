@@ -15,10 +15,10 @@ from typing import Callable
 import cv2
 import numpy as np
 
-from pivision.analyze.base import FrameCtx, Obs
-from pivision.render import draw
-from pivision.render.layout import Layout, fixed
-from pivision.render.palette import SCHEMES, Scheme
+from hyperopsia.analyze.base import FrameCtx, Obs
+from hyperopsia.render import draw
+from hyperopsia.render.layout import Layout, fixed
+from hyperopsia.render.palette import SCHEMES, Scheme
 
 Panel = tuple[int, int, Callable[[np.ndarray, int, int], None]]  # (w, h, paint(img, x, y)): measured, then placed
 SIDE = 0.4  # panels end within this share of the width from their side: the middle fifth (the action) stays clear
@@ -54,7 +54,7 @@ class Renderer:
         self.u = min(self.w, self.h) / 1080  # ui scale: short side
         self.lay = layout or fixed(scheme)
         self.floor = self.h
-        # another tool's HUD lives in this box (x0, y0, x1, y1 px): pivision draws nothing there, panels go around
+        # another tool's HUD lives in this box (x0, y0, x1, y1 px): hyperopsia draws nothing there, panels go around
         self.box = None if reserve is None else (int(reserve[0] * self.w), int(reserve[1] * self.h),
                                                  int((reserve[0] + reserve[2]) * self.w), int((reserve[1] + reserve[3]) * self.h))
         self.pal: Scheme = SCHEMES[self.lay.scheme].rotated(self.lay.hue)

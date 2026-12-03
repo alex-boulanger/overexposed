@@ -10,8 +10,8 @@ from pathlib import Path
 
 import numpy as np
 
-from overexposed import chimera, ipa
-from overexposed.audio import convolve, eq, impulse, lufs, soft_clip
+from shared import chimera, ipa
+from shared.audio import convolve, eq, impulse, lufs, soft_clip
 from xenolalia import speech
 from xenolalia.listen import RATE, Performance
 from xenolalia.speech import Seg

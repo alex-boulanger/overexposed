@@ -18,27 +18,27 @@ def test_clean_voice_draws_in_range():
     assert presets.resolve("clean-voice", 5) == presets.resolve("clean-voice", 5)  # the seed replays it
 
 
-def test_pivision_args():
-    args = presets.pivision_args({"glitch_audio": 0, "glitch_step": ["datamosh", "chroma"], "off": [], "glitch_chaos": True,
+def test_hyperopsia_args():
+    args = presets.hyperopsia_args({"glitch_audio": 0, "glitch_step": ["datamosh", "chroma"], "off": [], "glitch_chaos": True,
                                   "layout": "fixed"})
     assert args == ["--glitch-audio", "0", "--glitch-step", "datamosh,chroma", "--glitch-chaos", "--layout", "fixed"]
-    assert presets.pivision_args({"glitch_step": []}) == ["--glitch-step", "none"]
+    assert presets.hyperopsia_args({"glitch_step": []}) == ["--glitch-step", "none"]
 
 
 def test_yaml_quirks_and_errors(tmp_path):
     f = tmp_path / "mine.yaml"
-    f.write_text("xenolalia:\n  voice: {choice: [male, child]}\npivision:\n  off: [orb, lines]\n  density: [1, 2]\n")
+    f.write_text("xenolalia:\n  voice: {choice: [male, child]}\nhyperopsia:\n  off: [orb, lines]\n  density: [1, 2]\n")
     x, p = presets.resolve(str(f), 3)
     assert x["voice"] in ("male", "child") and p["off"] == ["orb", "lines"] and 1 <= p["density"] <= 2
-    f.write_text("pivision:\n  anchor: random\n")
+    f.write_text("hyperopsia:\n  anchor: random\n")
     with pytest.raises(ValueError, match="random"):
         presets.resolve(str(f), 1)
     with pytest.raises(ValueError, match="clean-voice"):
         presets.load("nope")
 
 
-def test_module_names_match_pivision():
-    from pivision.analyze import REGISTRY
-    from pivision.glitch import STEPS
+def test_module_names_match_hyperopsia():
+    from hyperopsia.analyze import REGISTRY
+    from hyperopsia.glitch import STEPS
 
     assert presets.MODULES == tuple(REGISTRY) and presets.GLITCH_STEPS == STEPS

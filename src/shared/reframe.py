@@ -1,4 +1,4 @@
-"""Force any source into a fixed canvas: Instagram reel 9:16 / post 4:5, or any W:H ratio."""
+"""Force any source into a fixed canvas: Instagram reel 9:16 (the default everywhere) / post 4:5, or any W:H ratio."""
 
 from __future__ import annotations
 

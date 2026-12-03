@@ -66,7 +66,7 @@ class Score:
 def _model():
     import onnxruntime as ort
 
-    from pivision.device import fetch
+    from hyperopsia.device import fetch
 
     return ort.InferenceSession(fetch(URL, "basic_pitch_nmp.onnx"), providers=["CPUExecutionProvider"])
 

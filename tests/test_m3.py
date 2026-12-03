@@ -4,11 +4,11 @@ import numpy as np
 import pytest
 from pydantic import ValidationError
 
-from pivision import pipeline
-from pivision.analyze import Obs
-from pivision.config import load_config
-from pivision.feedback import MODES, mix, transform
-from pivision.ffmpeg import probe
+from hyperopsia import pipeline
+from hyperopsia.analyze import Obs
+from hyperopsia.config import load_config
+from hyperopsia.feedback import MODES, mix, transform
+from hyperopsia.ffmpeg import probe
 from tests.test_m0 import make_video
 
 
@@ -43,7 +43,7 @@ def test_generations_with_feedback(tmp_path, monkeypatch):
                       generations=2, anchor=0.2, keep_intermediates=True)
     out = pipeline.run(src, tmp_path / "out.mp4", cfg)
     info = probe(out)
-    assert (info.width, info.height) == (540, 674) and info.has_audio
+    assert (info.width, info.height) == (540, 960) and info.has_audio  # a reel, at draft scale
     gens = list((tmp_path / "runs").glob("*-generations"))
     assert gens and (gens[0] / "gen1.mp4").exists() and (gens[0] / "anchor.mkv").exists()
     metas = [json.loads(m.read_text()) for m in (tmp_path / "runs").glob("*/metadata.json")]
@@ -52,8 +52,8 @@ def test_generations_with_feedback(tmp_path, monkeypatch):
 
 def test_flow_layer_does_not_flicker():
     """Jittery flow (direction flipping every frame) must not repaint the frame; steady motion must show."""
-    from pivision.analyze.base import FrameCtx
-    from pivision.render.hud import Renderer
+    from hyperopsia.analyze.base import FrameCtx
+    from hyperopsia.render.hud import Renderer
 
     rng = np.random.default_rng(0)
 

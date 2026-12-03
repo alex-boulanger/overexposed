@@ -14,7 +14,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy import signal
 
-from overexposed.audio import CEILING, _biquad, convolve, eq, impulse, lufs, soft_clip  # noqa: F401  (re-exported)
+from shared.audio import CEILING, _biquad, convolve, eq, impulse, lufs, soft_clip  # noqa: F401  (re-exported)
 
 TARGET_LUFS = -14.0  # Instagram / YouTube Shorts
 

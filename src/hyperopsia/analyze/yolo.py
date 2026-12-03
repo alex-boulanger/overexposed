@@ -6,8 +6,8 @@ from typing import Any
 
 import numpy as np
 
-from pivision.analyze.base import Analyzer, FrameCtx, Obs
-from pivision.device import resolve_device, weights
+from hyperopsia.analyze.base import Analyzer, FrameCtx, Obs
+from hyperopsia.device import resolve_device, weights
 
 
 def _load(name: str):

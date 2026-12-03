@@ -10,9 +10,9 @@ import numpy as np
 import soundfile as sf
 
 from exovox.compose import Part, Piece, Singer, hz
-from overexposed.chimera import CREATURES, FS, SINGER, SynthError, ensure_binaries, fit as _fit  # noqa: F401
-from overexposed.chimera import resample as _resample
-from overexposed.chimera import run as _run
+from shared.chimera import CREATURES, FS, SINGER, SynthError, ensure_binaries, fit as _fit  # noqa: F401
+from shared.chimera import resample as _resample
+from shared.chimera import run as _run
 
 T0 = 0.3  # lead-in before the first beat
 

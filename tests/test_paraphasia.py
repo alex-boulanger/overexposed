@@ -266,8 +266,8 @@ def cv2_noise():
 
 
 def test_the_crop_never_moves(tmp_path, monkeypatch):
-    from overexposed.media import VideoWriter, probe
-    from overexposed.reframe import Reframer
+    from shared.media import VideoWriter, probe
+    from shared.reframe import Reframer
     from paraphasia import cli
 
     src = tmp_path / "in.mp4"
@@ -466,3 +466,17 @@ def test_the_burnt_never_take_the_videos_share(share):
     assert g.e.mean() > 0.9  # everything is burnt
     raw = (np.abs(pic - grid.DIM * video.astype(float)).max(2) < 3).mean()
     assert raw == pytest.approx(share, abs=0.15)
+
+
+def test_the_video_opens_in_whole_areas():
+    g = grid.Grid((512, 640), (20, 30), pal(), np.random.default_rng(1), glitch=0, burn=99,
+                  look=look.Look(window="people", open=0.6, reach=True))
+    out, _ = play(g, [see.Seen("person", 0.9, disc(128, 160, 30))], 0, 12, mem=see.Memory())
+    g.heat[:] = 0
+    g.heat[2:8, 3:10] = 2  # something moves there
+    for _ in range(30):
+        w = g.windows(out)
+    assert w.mean() == pytest.approx(0.6, abs=0.08)
+    same = np.mean(np.r_[(w[1:] == w[:-1]).ravel(), (w[:, 1:] == w[:, :-1]).ravel()])
+    assert same > 0.85  # chunks, not one cell in two
+    assert w[2:8, 3:10].mean() > 0.9  # where it moves first
