@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from autophagia.mark import _font
-from teleopsia.cloud import turn
+from teleopsia.cloud import BACK, turn
 
 LOOK = 640  # long side the machine looks at
 EVERY = 4  # frames between two looks
@@ -76,7 +76,7 @@ class Words:
         for w in self.words.values():
             u, v, z = w.at
             p = np.array([(u + 0.5 - self.w / 2) / self.f * z, (v + 0.5 - self.h / 2) / self.f * z, z])
-            p = rot @ (p - (0, 0, pivot)) + (0, 0, pivot)
+            p = rot @ (p - (0, 0, pivot)) + (0, 0, pivot * (1 + BACK))  # (the camera stands back, as the cloud's)
             if p[2] < 0.2:
                 continue
             x, y = self.f * p[0] / p[2] + self.w / 2, self.f * p[1] / p[2] + self.h / 2

@@ -203,28 +203,34 @@ uv run autophagia takes --preset drip         # long wakes that burn, few words
 
 ## teleopsia
 
-The video as a cloud of points, seen from a camera that isn't quite where it was filmed. Each frame's pixels are placed at the distance a depth model gives them (Depth Anything V2 Small, 99 MB, downloaded once into `models/`); the camera is driven by the picture: it turns the way things move in the video (the camera's own motion taken out), as far as there is motion, jolts when a motion starts, and drifts slowly otherwise, in jolts, a few positions a second. From where the video was filmed the picture is whole; as it turns, what the lens never saw opens, and the flat video shows through it. The points of the last seconds stay where they were, fading, and their light adds up: what stays still piles up on itself until it is blown out, white; what moves leaves a trail in depth. Where a thing that moved has gone (the camera's own motion taken out), its ghost becomes data: big pixels coloured by distance in a few hard bands (near → far), each band filled with its own sign (× / · : + or none); palette, block size (24–48 px) and signs drawn by the seed; seen from where the video was filmed (they don't turn with the cloud), changing a few times a second, a block keeping its colour while it lasts. The flat video stays behind as a quieter layer (less contrast, colour, light); toward the frame's edges, and round its middle, the cloud fades into it: no border. With `--words`, a few things the machine (YOLOE) is sure of are written at their place and distance in the cloud, turning with it (x, y in px, z relative). With `--lag N`, the shape lags N frames behind the colours: new picture on old geometry.
+The video in 3D, floating in a light grey, seen from a camera that isn't quite where it was filmed. Each frame becomes a surface at the distance a depth model gives it (Depth Anything V2 Small, 99 MB, downloaded once into `models/`), the video on it at full sharpness, cut with hard edges along what the data gives: the things the machine outlines (YOLO instance segmentation, as hyperopsia's: people, cars, bikes, traffic lights …) kept whole however far, and of the rest only the nearest (a depth key, following the scene). What is kept is coloured by how near it is: the nearest and the things vivid, toward the key dull. Where the depth jumps the surface stretches from near to far: as the camera turns, the video is extruded. The camera stands a little back, so the frame is an object in the grey; it is driven by the picture: it turns the way things move in the video (the camera's own motion taken out), as far as there is motion, jolts when a motion starts, and drifts slowly otherwise. What the lens never saw opens into grey. The past is soft: the last seconds stay as Gaussian splats (big where the picture is flat, small on detail, floaters across depth jumps), fading, and their light adds up: what stays still piles up on itself until it is blown out, white; what moves leaves a trail in depth. Beside the trail a thing that moved leaves (the camera's own motion taken out; a thing the machine outlines counts whole when any of it moved), never on it and only on the grey, a thin band of data (never more than 8 % of the picture), the movement's outline inverted: big pixels coloured by the trail's distance in a few hard bands (near → far), each band filled with its own sign (× / · : + or none); palette, block size (24–48 px) and signs drawn by the seed; seen from where the video was filmed (they don't turn with the cloud), changing a few times a second, a block keeping its colour while it lasts. With `--words`, a few things the machine (YOLOE) is sure of are written at their place and distance, turning with it (x, y in px, z relative). With `--lag N`, the shape lags N frames behind the colours: new picture on old geometry.
+
+Each seed draws its own look (printed; the same seed gives the same one): what is kept (`things+near`, `things` only, a `slice` of depth, `inverted`: the things cut out, grey holes walking), the colour (`vivid` by nearness, `chroma`: one hue, `bands`: hard colours by distance, `true`), the pixel size (1–24 px, the cut stays sharp), the surface's grid (smooth → faceted), the grey, the relief's depth, how far back the camera stands, the past (fog, blocks, both, none), an outline in the hue, a colour past white. Your options win over the look. `--wild` (and `--preset roulette`) draws every range, every mode as likely, except the past: glyph blocks in about 85 % of renders, as without it.
 
 ```sh
 uv run teleopsia clip.mp4                     # input/clip.mp4 → output/tele_clip_s<seed>.mp4
 uv run teleopsia takes                        # every video in input/takes/ → output/takes/ (one seed each)
 uv run teleopsia takes --preset data          # long ghosts, many blocks, the shape lagging
+uv run teleopsia takes --preset roulette      # nothing decided: every look, every range
+uv run teleopsia clip.mp4 --wild              # the look from every range
+uv run teleopsia clip.mp4 --key 0             # nothing keyed out: the whole scene floats in grey
+uv run teleopsia clip.mp4 --key 0.4           # more of the scene: the nearest 60 %, and the things
 ```
 
 | option                     |                                                                      | default |
 | -------------------------- | -------------------------------------------------------------------- | ------- |
 | `--seed N`                 | the camera's drift, the blocks; a folder: N, N+1, …                  | random  |
-| `--preset NAME\|FILE.yaml` | values drawn per seed from `src/teleopsia/presets/*.yaml` (as paraphasia's); your options win. `calm`: angle 4–8, trail 1–2, no blocks, glitch 0–0.1; `data`: angle 10–18, trail 3–5, exposure 0.4–0.8, lag 4–10, glitch 0.1–0.25 | - |
+| `--preset NAME\|FILE.yaml` | values drawn per seed from `src/teleopsia/presets/*.yaml` (as paraphasia's); your options win. `calm`: angle 4–8, trail 1–2, no blocks, glitch 0–0.1; `data`: angle 10–18, trail 3–5, exposure 0.4–0.8, lag 4–10, glitch 0.1–0.25; `roulette`: wild look, angle 4–22, trail 1–6, exposure 0.2–1.2, lag 0–12, key 0.4–0.9, glitch 0–0.3 | - |
 | `--angle N`                | how far the camera turns when much moves (degrees)                   | 10      |
 | `--lag N`                  | frames the shape lags behind the colours (0 = none)                  | 0       |
 | `--words`                  | words in 3D at their things' place, with x, y, z                     | off     |
-| `--trail N`                | seconds the points of the past stay, fading (0 = none)               | 2       |
+| `--trail N`                | seconds the splats of the past stay, fading (0 = none)               | 2       |
 | `--exposure N`             | stops of light a thing still for the whole trail gains               | 0.5     |
-| `--colour NAME`            | half a stop past white, this colour: `orange blue red yellow green magenta` or `RRGGBB` | none (white) |
-| `--behind N`               | how much of the flat video shows behind the cloud (brightness, contrast, colour; 1 = as it is) | 0.8 |
+| `--colour NAME`            | half a stop past white, this colour: `orange blue red yellow green magenta` or `RRGGBB` | the look's (mostly white) |
+| `--key N`                  | with the `things+near` look: share of the scene, the farthest, keyed out into the grey; the things the model outlines stay (0 = none) | 0.8 |
+| `--wild`                   | the seed draws the look from every range, every mode as likely      | off (moderate) |
 | `--glitch-overlay N`       | light global glitch over the finished picture (hyperopsia's datamosh and byte corruption; the sound stays clean), 0 = none | 0.15 |
-| `--data` / `--no-data`     | the ghosts of what has gone as coloured blocks of signs              | on      |
-| `--dither`                 | points in two colours, 1 bit (off: the video's colours)              | off     |
+| `--data` / `--no-data`     | the ghosts of what has gone as coloured blocks of signs              | the look's |
 | `--seconds N`              | only the first N seconds                                             | whole clip |
 | `--format F`, `--ratio W:H` | `reel` 9:16 / `post` 4:5 / any ratio                                | `reel`  |
 

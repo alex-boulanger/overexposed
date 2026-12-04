@@ -1,4 +1,4 @@
-"""teleopsia CLI: the video as a cloud of points, seen from a camera that isn't quite where it was filmed."""
+"""teleopsia CLI: the video as a cloud of splats in grey, seen from a camera that isn't quite where it was filmed."""
 
 from __future__ import annotations
 
@@ -21,8 +21,12 @@ from shared.media import MediaError, VideoWriter, extract_audio, probe, read_fra
 from shared.reframe import Format, Reframer, ReframeMode, output_size
 from teleopsia import blocks
 from teleopsia.camera import Camera, motion
+from teleopsia import splat
 from teleopsia.cloud import Cloud
+from teleopsia import look
 from teleopsia.depth import NEAR, Depth
+from teleopsia.look import Look
+from teleopsia.things import Things
 
 FPS = 24
 DEPTH_EVERY = 2  # frames between two depth estimates (the colours are new every frame)
@@ -32,10 +36,10 @@ REMEMBER = 2  # frames between two ghosts kept
 PAST = 2 ** 0.5  # the colour starts half a stop past white (between, it is white)
 CUT = 35.0
 PRESET_DIR = Path(__file__).parent / "presets"
-DEFAULTS = {"angle": 10.0, "trail": 2.0, "exposure": 0.5, "behind": 0.8, "colour": None, "glitch_overlay": 0.15,
-            "data": True, "lag": 0, "words": False, "dither": False}
+DEFAULTS = {"angle": 10.0, "trail": 2.0, "exposure": 0.5, "key": 0.8, "colour": None, "glitch_overlay": 0.15,
+            "data": True, "lag": 0, "words": False, "wild": False}
 
-app = typer.Typer(add_completion=False, help="The video as a cloud of points, seen from a camera that isn't quite where it was filmed.")
+app = typer.Typer(add_completion=False, help="The video as a cloud of splats in grey, seen from a camera that isn't quite where it was filmed.")
 console = Console()
 
 
@@ -45,23 +49,24 @@ def run(
     seed: Annotated[Optional[int], typer.Option("--seed", help="Seed: the camera's drift, the blocks (a folder: N, N+1, …).")] = None,
     preset: Annotated[Optional[str], typer.Option("--preset", help="A preset (name in src/teleopsia/presets, or a YAML path); your options win.")] = None,
     angle: Annotated[Optional[float], typer.Option("--angle", min=0, max=45, help="How far the camera turns when much moves (degrees, 10).")] = None,
-    trail: Annotated[Optional[float], typer.Option("--trail", min=0, help="Seconds the points of the past stay, fading (0 = none; 2).")] = None,
+    trail: Annotated[Optional[float], typer.Option("--trail", min=0, help="Seconds the splats of the past stay, fading (0 = none; 2).")] = None,
     exposure: Annotated[Optional[float], typer.Option("--exposure", min=0, help="Stops of light a thing still for the whole trail gains (0.5).")] = None,
-    behind: Annotated[Optional[float], typer.Option("--behind", min=0, max=1, help="How much of the flat video shows behind the cloud: brightness, contrast, colour (0.8).")] = None,
+    key: Annotated[Optional[float], typer.Option("--key", min=0, max=0.9, help="Share of the scene, the farthest, keyed out into the grey; the things the model outlines stay (0 = none; 0.8).")] = None,
     lag: Annotated[Optional[int], typer.Option("--lag", min=0, max=48, help="Frames the shape lags behind the colours: new picture on old geometry (0).")] = None,
     data: Annotated[Optional[bool], typer.Option("--data/--no-data", help="Ghosts of what has gone as blocks coloured by distance, filled with signs (on).")] = None,
+    wild: Annotated[Optional[bool], typer.Option("--wild/--no-wild", help="The seed draws the look from every range, every mode as likely (off: moderate).")] = None,
     words: Annotated[Optional[bool], typer.Option("--words/--no-words", help="A few things the machine is sure of, written at their place in the cloud (off).")] = None,
     colour: Annotated[Optional[str], typer.Option("--colour", help=f"Half a stop past white, this colour: {', '.join(COLOURS)} or RRGGBB (default: none, it stays white).")] = None,
     glitch_overlay: Annotated[Optional[float], typer.Option("--glitch-overlay", min=0, max=1, help="Light global glitch over the finished picture (datamosh, bytes), 0 = none (0.15).")] = None,
-    dither: Annotated[Optional[bool], typer.Option("--dither/--no-dither", help="Points in two colours, 1 bit (off: the video's colours).")] = None,
     seconds: Annotated[Optional[float], typer.Option("--seconds", help="Only the first N seconds.", min=0.5)] = None,
     format: Annotated[Format, typer.Option("--format", help="reel (9:16) or post (4:5).")] = Format.reel,
     ratio: Annotated[Optional[str], typer.Option("--ratio", help="Any W:H, e.g. 1:1, 16:9 (overrides --format).")] = None,
 ) -> None:
-    """Each frame becomes points at their distance; the camera turns the way things move, and what the lens never saw
-    opens. The points of the last seconds stay and add up: what stays still overexposes, what moves leaves a trail."""
-    given = {"angle": angle, "trail": trail, "exposure": exposure, "behind": behind, "colour": colour,
-             "glitch_overlay": glitch_overlay, "data": data, "lag": lag, "words": words, "dither": dither}
+    """Each frame becomes soft splats at their distance, floating in grey (the farthest keyed out); the camera turns
+    the way things move, and what the lens never saw opens. The splats of the last seconds stay and add up: what
+    stays still overexposes, what moves leaves a trail."""
+    given = {"angle": angle, "trail": trail, "exposure": exposure, "key": key, "colour": colour,
+             "glitch_overlay": glitch_overlay, "data": data, "lag": lag, "words": words, "wild": wild}
     try:
         require_ffmpeg()
         spec = _preset(preset, PRESET_DIR, DEFAULTS) if preset else {}
@@ -81,7 +86,15 @@ def run(
             v = _values(spec, s, given, DEFAULTS)
             if preset:
                 console.print(f"preset [bold]{preset}[/]  " + "  ".join(f"{k} {v[k]}" for k in spec))
-            _render(src, s, out_dir, size, seconds, **v)
+            lk = look.draw(np.random.default_rng([s, 2]), wild=bool(v.pop("wild")))  # its own stream
+            free = lambda k: given[k] is None and k not in spec  # noqa: E731  (what you set wins)
+            if free("data"):
+                v["data"] = lk.ghosts in ("blocks", "both")
+            if free("trail") and lk.ghosts == "none":
+                v["trail"] = 0.0
+            if free("colour"):
+                v["colour"] = lk.past
+            _render(src, s, out_dir, size, seconds, look=lk, fog=lk.ghosts in ("fog", "both"), **v)
         except (MediaError, ValueError) as err:
             console.print(f"[bold red]ERROR[/] {src.name}: {err}")
             failed += 1
@@ -89,16 +102,16 @@ def run(
         raise typer.Exit(1)
 
 
-def _layer(img: np.ndarray, k: float) -> np.ndarray:
-    """The flat video as the layer behind the cloud: quieter by `k` (1 = as it is): less contrast, less colour,
-    a little darker. The cloud on top keeps all of it."""
-    if k >= 1:
-        return img
-    f = img.astype(np.float32)
-    grey = (f @ LUMA)[..., None]
-    f = grey + (f - grey) * (0.4 + 0.6 * k)  # colour
-    f = 128 + (f - 128) * (0.5 + 0.5 * k)  # contrast
-    return np.clip(f * (0.55 + 0.45 * k), 0, 255).astype(np.uint8)  # light
+def _whole(moved: np.ndarray, things: np.ndarray) -> np.ndarray:
+    """What moved (small) → grown a little, and a thing the model outlines counts whole when any of it moved."""
+    h, w = moved.shape
+    m = cv2.dilate(moved.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    t = cv2.resize(things, (w, h), interpolation=cv2.INTER_AREA) > 0.5
+    n, label = cv2.connectedComponents(t.astype(np.uint8))
+    if n > 1:
+        hit = np.unique(label[m & t])
+        m |= np.isin(label, hit[hit > 0])
+    return m
 
 
 def _expose(light: np.ndarray, hot: tuple[int, int, int] | None = None) -> tuple[np.ndarray, float]:
@@ -114,9 +127,11 @@ def _expose(light: np.ndarray, hot: tuple[int, int, int] | None = None) -> tuple
 
 
 def _render(src: Path, seed: int, out_dir: Path, size: tuple[int, int], seconds: float | None, angle: float = 10.0,
-            trail: float = 2.0, exposure: float = 0.5, behind: float = 0.8, colour: str | None = None,
-            glitch_overlay: float = 0.15, data: bool = True, lag: int = 0, words: bool = False, dither: bool = False) -> None:
+            trail: float = 2.0, exposure: float = 0.5, key: float = 0.8, colour: str | None = None,
+            glitch_overlay: float = 0.15, data: bool = True, lag: int = 0, words: bool = False,
+            look: Look | None = None, fog: bool = True) -> None:
     t0 = time.perf_counter()
+    look = look or Look()
     lag = int(round(lag))  # (a preset draws it as a number)
     info = probe(src)
     duration = min(info.duration, seconds or info.duration)
@@ -124,8 +139,9 @@ def _render(src: Path, seed: int, out_dir: Path, size: tuple[int, int], seconds:
     hot = bgr(colour) if colour else None
     bl = blocks.draw(np.random.default_rng([seed, 1]))  # its own stream: the camera's drift doesn't move
     console.print(f"{src.name}  seed [bold]{seed}[/]  {angle:.0f}° at most  ·  trail {trail:.1f} s, {exposure:.1f} stops"
-                  + (f", lag {lag} frames" if lag else "")
+                  + (f", lag {lag} frames" if lag else "") + (f", the farthest {key:.0%} keyed out" if key else "")
                   + (f", past white #{''.join(f'{c:02X}' for c in hot[::-1])}" if hot else ""))
+    console.print(f"[dim]{look.describe()}[/]")
     if data and trail > 0:
         console.print(f"[dim]{bl.describe()}[/]")
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -135,8 +151,11 @@ def _render(src: Path, seed: int, out_dir: Path, size: tuple[int, int], seconds:
         audio = extract_audio(src, work / "audio.wav", duration=duration) if info.has_audio else None
         cam = Camera(angle, FPS, np.random.default_rng(seed))
         step = max(1, round(STEP * min(size) / 1080))
-        cloud, depth = Cloud(size, step, dither=dither), Depth()
-        past = blocks.Ghosts(size, bl, 1.0, 1 / NEAR) if data and trail > 0 else None
+        cloud, depth = Cloud(size, step, back=look.back, mesh=look.mesh, grey=look.grey), Depth()
+        cloud.style(look.pixel, look.colour, look.hue, bl.colours, look.outline)
+        keyer = splat.Key(key, look.mask, look.slice)
+        seen = Things(size)
+        past = blocks.Ghosts(size, bl, 1.0, 1 + (1 / NEAR - 1) * look.depth) if data and trail > 0 else None
         said = None
         if words:
             from teleopsia.words import Words
@@ -160,27 +179,33 @@ def _render(src: Path, seed: int, out_dir: Path, size: tuple[int, int], seconds:
                 cut = last_grey is not None and float(np.abs(g.astype(np.float32) - last_grey).mean()) >= CUT
                 small_moved, flow = (motion(last_grey, g, FPS) if last_grey is not None and not cut else (None, None))
                 last_grey = g
-                moved = (cv2.resize(small_moved.astype(np.uint8), size, interpolation=cv2.INTER_NEAREST) > 0
+                moved = (cv2.resize(_whole(small_moved, seen.mask).astype(np.uint8), size, interpolation=cv2.INTER_NEAREST) > 0
                          if small_moved is not None else np.zeros((size[1], size[0]), bool))
                 if z is None or cut or i % DEPTH_EVERY == 0:
                     z = depth(img, cut)
+                    seen(img, cut)
                 if cut:
                     shapes.clear()
-                shapes.append(z)
+                shapes.append(1 + (z - 1) * look.depth)  # the relief, deeper or shallower
                 shape = shapes[0]  # with a lag, the shape of a few frames ago under today's colours
                 yaw, pitch = cam.step(small_moved, flow)
                 turned.append(abs(yaw))
-                pivot = float(np.median(shape))
-                pts = cloud.points(img, shape, moved)
-                pic = cloud.draw(pts, yaw, pitch, pivot, _layer(img, behind))
+                keyer.update(shape, cut)
+                keep, near, dist = keyer.maps(shape, seen.mask)
+                kept = shape[keep >= 0.5]
+                pivot = float(np.median(kept if kept.size else shape))  # the cloud turns round the middle of what is left
+                pic = cloud.surface(img, shape, keep, near, yaw, pitch, pivot, dist)  # now: the video itself, sharp
+                pts = cloud.points(img, shape, moved) if trail > 0 else None  # the past: soft splats
+                pts = keyer(pts, seen.at(pts, cloud.f)) if pts is not None else None
                 if trail > 0:
                     cloud.age(1 / FPS)
-                    light = pic.astype(np.float32) + 255 * cloud.ghosts(yaw, pitch, pivot, trail, gain)
-                    pic, over = _expose(light, hot)
-                    blown.append(over)
+                    if fog:
+                        light = pic.astype(np.float32) + 255 * cloud.ghosts(yaw, pitch, pivot, trail, gain)
+                        pic, over = _expose(light, hot)
+                        blown.append(over)
                     if past is not None:  # seen from where it was filmed: the blocks don't turn with the cloud
                         cloud.ghosts(0.0, 0.0, pivot, trail, gain)
-                        pic = past.draw(pic, cloud.data, shape)
+                        pic = past.draw(pic, cloud.data, np.where(keep >= 0.5, shape, np.inf))  # what is there now: what is kept
                         ghosted.append(float(past.shown.mean()))
                     if i % REMEMBER == 0:
                         cloud.remember(pts, trail, layers)
@@ -190,7 +215,7 @@ def _render(src: Path, seed: int, out_dir: Path, size: tuple[int, int], seconds:
                 w.write(pic)
                 void.append(float(cloud.void.mean()))
                 # what the global glitch feeds on: motion, how much of the past is data, cuts
-                signals.add(flow=10 * float(moved.mean()), info=int(100 * (past.shown.mean() if past is not None else 0)), new_tracks=int(cut))
+                signals.add(flow=10 * float(small_moved.mean() if small_moved is not None else 0), info=int(100 * (past.shown.mean() if past is not None else 0)), new_tracks=int(cut))
         if glitch_overlay > 0:
             _global_glitch(raw, out, work, size, audio, signals, seed, glitch_overlay)
     console.print(f"camera: {np.mean(turned):.1f}° on average, {np.max(turned):.1f}° at most  ·  void: {np.mean(void):.0%} of the picture on average"

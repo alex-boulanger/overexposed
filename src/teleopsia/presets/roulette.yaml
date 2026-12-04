@@ -1,0 +1,8 @@
+# nothing decided: every look, every range (the seed draws it all)
+wild: true
+angle: [4, 22]
+trail: [1, 6]
+exposure: [0.2, 1.2]
+lag: [0, 12]
+key: [0.4, 0.9]
+glitch_overlay: [0, 0.3]

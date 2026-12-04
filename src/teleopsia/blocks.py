@@ -1,6 +1,6 @@
-"""The past as data: where a thing has been and is no longer, its ghost is drawn as big pixels coloured by its distance
-(a few hard bands, near to far, like a false-colour depth map), each band filled with its own sign (a dither made of
-glyphs). The palette is the seed's. The blocks are seen from where the video was filmed (they don't turn with the
+"""The past as data: beside the trail a moving thing leaves (never on it, never over what is kept now: on the grey),
+a thin band of big pixels coloured by the trail's distance (a few hard bands, near to far, like a false-colour depth
+map), each band filled with its own sign (a dither made of glyphs): the movement's outline, inverted. The palette is the seed's. The blocks are seen from where the video was filmed (they don't turn with the
 cloud), change a few times a second, and a block keeps its colour while it lasts."""
 
 from __future__ import annotations
@@ -19,10 +19,11 @@ PALETTES = {  # near → far (RRGGBB)
     "coral": ("FF4F5E", "FFA07A", "FFE3B3", "4FB3A9", "2D3E50"),
 }
 SIGNS = ("x", "/", "dot", "colon", "plus", "none")  # what fills a band
-WEIGHT = 0.25  # how much ghost a cell needs to show (the oldest drop out first, block by block) …
+WEIGHT = 0.1  # how much ghost a cell needs to show (the oldest drop out first, block by block) …
 KEEP = 0.5  # … and, once shown, to stay (share of WEIGHT)
 TICK = 4  # frames between two looks: the blocks change a few times a second
-AHEAD = 0.1  # how much nearer than what is there now a ghost must be: the thing has gone
+SIDE = 1  # cells: how far beside a trail the blocks go
+MOST = 0.08  # share of the frame the blocks cover at most
 
 
 @dataclass(frozen=True)
@@ -83,19 +84,28 @@ class Ghosts:
         return pad.reshape(self.ny, self.cell, self.nx, self.cell, *a.shape[2:]).mean((1, 3))
 
     def draw(self, pic: np.ndarray, data: np.ndarray, now: np.ndarray) -> np.ndarray:
-        """`data`: (h, w, 2) the ghosts' weight × distance, and weight; `now`: the distance of what is drawn now (inf:
-        nothing). → the picture with the ghosts that are no longer there, as coloured blocks of signs."""
+        """`data`: (h, w, 2) the ghosts' weight × distance, and weight; `now`: the distance of what is kept now (inf:
+        nothing). → the picture with blocks of signs beside the trails, on the grey, coloured by the trail's distance."""
         self.n += 1
         if self.last is None or self.n % TICK == 1 or TICK == 1:
             wz, w = self._cells(data[..., 0]), self._cells(data[..., 1])
-            z = wz / np.maximum(w, 1e-6)
-            here = self._cells(np.minimum(now, 1e3))
-            gone = z < here * (1 - AHEAD)
+            k = np.ones((2 * SIDE + 1,) * 2, np.uint8)
+            near_sum = lambda a: cv2.boxFilter(a, -1, k.shape, normalize=False, borderType=cv2.BORDER_CONSTANT)  # noqa: E731
+            z = near_sum(wz) / np.maximum(near_sum(w), 1e-6)  # the distance of the trail beside
+            empty = self._cells(np.isinf(now).astype(np.float32)) > 0.8  # nothing kept there now: grey
+            side = lambda t: (cv2.dilate(t.astype(np.uint8), k) > 0) & ~t  # noqa: E731  (beside the trail, not on it)
             n = len(self.look.colours)
             band = np.clip(((z - self.near) / (self.far - self.near) * n).astype(int), 0, n - 1)
-            new = (w >= WEIGHT) & gone & ~self.on
+            new = side(w >= WEIGHT) & empty & ~self.on
+            self.on = self.on & side(w >= KEEP * WEIGHT) & empty
+            room = int(MOST * self.on.size) - int(self.on.sum())  # never too many: the ones there stay, then the
+            if new.sum() > max(room, 0):  # strongest trails' first
+                strength = np.where(new, near_sum(w), -1).ravel()
+                pick = np.zeros(new.size, bool)
+                pick[np.argsort(-strength)[:max(room, 0)]] = True
+                new &= pick.reshape(new.shape)
             self.band[new] = band[new]  # a block keeps the colour it came with
-            self.on = new | self.on & (w >= KEEP * WEIGHT) & gone
+            self.on |= new
             self.last = self.on.copy()
         show, band = self.on, self.band
         big = lambda a: np.repeat(np.repeat(a, self.cell, 0), self.cell, 1)[: self.h, : self.w]  # noqa: E731
