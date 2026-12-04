@@ -1,0 +1,5 @@
+# a small turn, short ghosts, no blocks: the cloud barely shows
+angle: [4, 8]
+trail: [1, 2]
+data: false
+glitch_overlay: [0, 0.1]

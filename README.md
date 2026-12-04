@@ -13,7 +13,7 @@ uv run pytest                                                                 # 
 Folders (git-ignored):
 
 ```text
-raw/       long originals → harvest cuts them into input/ (then moves them to raw/done/)
+raw/       long originals (ingest downloads here) → harvest cuts them into input/ (then moves them to raw/done/)
 input/     clips to process (≤ 60 s): hyperopsia, xenolalia read here; xenolalia record writes here
 output/    results
 runs/      intermediates kept with --keep
@@ -201,14 +201,41 @@ uv run autophagia takes --preset drip         # long wakes that burn, few words
 | `--seconds N`              | only the first N seconds                                             | whole clip |
 | `--format F`, `--ratio W:H` | `reel` 9:16 / `post` 4:5 / any ratio                                | `reel`  |
 
+## teleopsia
+
+The video as a cloud of points, seen from a camera that isn't quite where it was filmed. Each frame's pixels are placed at the distance a depth model gives them (Depth Anything V2 Small, 99 MB, downloaded once into `models/`); the camera is driven by the picture: it turns the way things move in the video (the camera's own motion taken out), as far as there is motion, jolts when a motion starts, and drifts slowly otherwise, in jolts, a few positions a second. From where the video was filmed the picture is whole; as it turns, what the lens never saw opens, and the flat video shows through it. The points of the last seconds stay where they were, fading, and their light adds up: what stays still piles up on itself until it is blown out, white; what moves leaves a trail in depth. Where a thing that moved has gone (the camera's own motion taken out), its ghost becomes data: big pixels coloured by distance in a few hard bands (near → far), each band filled with its own sign (× / · : + or none); palette, block size (24–48 px) and signs drawn by the seed; seen from where the video was filmed (they don't turn with the cloud), changing a few times a second, a block keeping its colour while it lasts. The flat video stays behind as a quieter layer (less contrast, colour, light); toward the frame's edges, and round its middle, the cloud fades into it: no border. With `--words`, a few things the machine (YOLOE) is sure of are written at their place and distance in the cloud, turning with it (x, y in px, z relative). With `--lag N`, the shape lags N frames behind the colours: new picture on old geometry.
+
+```sh
+uv run teleopsia clip.mp4                     # input/clip.mp4 → output/tele_clip_s<seed>.mp4
+uv run teleopsia takes                        # every video in input/takes/ → output/takes/ (one seed each)
+uv run teleopsia takes --preset data          # long ghosts, many blocks, the shape lagging
+```
+
+| option                     |                                                                      | default |
+| -------------------------- | -------------------------------------------------------------------- | ------- |
+| `--seed N`                 | the camera's drift, the blocks; a folder: N, N+1, …                  | random  |
+| `--preset NAME\|FILE.yaml` | values drawn per seed from `src/teleopsia/presets/*.yaml` (as paraphasia's); your options win. `calm`: angle 4–8, trail 1–2, no blocks, glitch 0–0.1; `data`: angle 10–18, trail 3–5, exposure 0.4–0.8, lag 4–10, glitch 0.1–0.25 | - |
+| `--angle N`                | how far the camera turns when much moves (degrees)                   | 10      |
+| `--lag N`                  | frames the shape lags behind the colours (0 = none)                  | 0       |
+| `--words`                  | words in 3D at their things' place, with x, y, z                     | off     |
+| `--trail N`                | seconds the points of the past stay, fading (0 = none)               | 2       |
+| `--exposure N`             | stops of light a thing still for the whole trail gains               | 0.5     |
+| `--colour NAME`            | half a stop past white, this colour: `orange blue red yellow green magenta` or `RRGGBB` | none (white) |
+| `--behind N`               | how much of the flat video shows behind the cloud (brightness, contrast, colour; 1 = as it is) | 0.8 |
+| `--glitch-overlay N`       | light global glitch over the finished picture (hyperopsia's datamosh and byte corruption; the sound stays clean), 0 = none | 0.15 |
+| `--data` / `--no-data`     | the ghosts of what has gone as coloured blocks of signs              | on      |
+| `--dither`                 | points in two colours, 1 bit (off: the video's colours)              | off     |
+| `--seconds N`              | only the first N seconds                                             | whole clip |
+| `--format F`, `--ratio W:H` | `reel` 9:16 / `post` 4:5 / any ratio                                | `reel`  |
+
 ## harvest
 
 Long videos → up to 5 extracts of 30–60 s, cut where nothing gets chopped (pauses, scene changes, beats) and chosen for what happens in them (motion, sound, voice, faces; no dark, blurry or silent stretches), each looking different from the others.
 
 ```sh
-uv run harvest                 # every video in raw/ → input/<name>_01.mp4 … (original → raw/done/)
+uv run harvest                 # every video in raw/ → input/<name>/<name>_01.mp4 … (original → raw/done/)
 uv run harvest long.mp4        # one video in raw/ (or a path)
-uv run hyperopsia            # … then process all the extracts
+uv run hyperopsia long        # … then process its extracts → output/long/
 ```
 
 | option                        |                                                                                       | default |
@@ -219,6 +246,29 @@ uv run hyperopsia            # … then process all the extracts
 | `--seed N`                    | picks among near-equal candidates (another seed, another selection)                   | random  |
 
 A video shorter than `--max-length` becomes one extract. Each run prints the cuts and why they were chosen.
+
+## ingest
+
+YouTube links → `raw/<title>.mp4` (best quality up to 1080p), split in equal parts if asked, harvested if asked.
+
+```sh
+uv run ingest URL                          # → raw/<title>.mp4
+uv run ingest URL URL2                     # several links
+uv run ingest URL --name lyon              # → raw/lyon.mp4 (several links: lyon_1, lyon_2 …)
+uv run ingest URL --parts 4                # → raw/<title>_1.mp4 … _4.mp4 (the whole → raw/done/)
+uv run ingest URL --parts 4 --harvest      # … then all parts → input/<title>/<title>_1_01.mp4 …
+uv run ingest URL --harvest --count 3 --cut-at speech
+```
+
+| option                        |                                                       | default |
+| ----------------------------- | ----------------------------------------------------- | ------- |
+| `--parts N`                   | split each video in N parts of equal length (no re-encoding: instant, cuts on keyframes, a few seconds off) | 1 (whole) |
+| `--name N`                    | output name instead of the title                      | title   |
+| `--max-height N`              | best quality up to this height (px)                   | 1080    |
+| `--harvest`                   | then harvest each video (or part) into `input/`       | off     |
+| `--count`, `--min-length`, `--max-length`, `--cut-at`, `--seed` | passed to harvest (see above) | 5, 30, 60, `auto`, random |
+
+`brew install deno` lets yt-dlp see every YouTube format (without it, it warns and some qualities may be missing).
 
 ---
 
@@ -258,10 +308,10 @@ uv run xenolalia run --strangeness 1 --hud --hyperopsia-options "--glitch-intens
 ### harvest → hyperopsia
 
 ```sh
-# all of raw/, cut and glitched in bursts
-uv run harvest && uv run hyperopsia --glitch-intensity 0.4 --glitch-chaos
+# a long video, cut and glitched in bursts
+uv run harvest long.mp4 && uv run hyperopsia long --glitch-intensity 0.4 --glitch-chaos
 # an interview: 3 extracts cut on pauses, clean voice
-uv run harvest interview.mov --cut-at speech --count 3 && uv run hyperopsia --glitch-intensity 0.2 --glitch-audio 0
+uv run harvest interview.mov --cut-at speech --count 3 && uv run hyperopsia interview --glitch-intensity 0.2 --glitch-audio 0
 ```
 
 ### hyperopsia

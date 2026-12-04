@@ -1,0 +1,7 @@
+# long ghosts, many blocks, the shape lagging behind
+angle: [10, 18]
+trail: [3, 5]
+exposure: [0.4, 0.8]
+lag: [4, 10]
+data: true
+glitch_overlay: [0.1, 0.25]

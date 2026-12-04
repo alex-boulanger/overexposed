@@ -19,6 +19,7 @@ dependencies = [
     "soundfile>=0.14.0",
     "typer>=0.12",
     "ultralytics>=8.4.224",
+    "yt-dlp>=2026.11.23",
 ]
 
 [project.scripts]
@@ -28,6 +29,8 @@ xenolalia = "xenolalia.cli:app"
 harvest = "harvest.cli:app"
 paraphasia = "paraphasia.cli:app"
 autophagia = "autophagia.cli:app"
+teleopsia = "teleopsia.cli:app"
+ingest = "ingest.cli:app"
 
 [dependency-groups]
 dev = ["pytest>=8.0"]
@@ -37,7 +40,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/shared", "src/hyperopsia", "src/exovox", "src/xenolalia", "src/harvest", "src/paraphasia", "src/autophagia"]
+packages = ["src/shared", "src/hyperopsia", "src/exovox", "src/xenolalia", "src/harvest", "src/paraphasia", "src/autophagia", "src/teleopsia", "src/ingest"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

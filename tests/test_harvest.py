@@ -71,7 +71,7 @@ def test_cli_raw_to_input(tmp_path, monkeypatch):
     long_video(tmp_path / "raw" / "talk.mp4", scenes=(40, 45, 40))
     res = CliRunner().invoke(app, ["--count", "2", "--seed", "3"])
     assert res.exit_code == 0, res.output
-    out = sorted((tmp_path / "input").glob("talk_*.mp4"))
+    out = sorted((tmp_path / "input" / "talk").glob("talk_*.mp4"))
     assert 1 <= len(out) <= 2
     assert all(29 <= probe(p).duration <= 61 and probe(p).has_audio for p in out)
     assert (tmp_path / "raw" / "done" / "talk.mp4").exists() and not (tmp_path / "raw" / "talk.mp4").exists()
