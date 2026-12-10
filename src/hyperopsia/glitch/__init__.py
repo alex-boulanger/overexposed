@@ -28,31 +28,6 @@ HUD_LOSSLESS = ["-c:v", "ffv1", "-level", "3", "-pix_fmt", "bgr0"]
 __all__ = ["HUD_LOSSLESS", "STEPS", "Events", "Signals", "apply"]
 
 
-def _mosh(src: Path, work: Path, name: str, events: Events, *, steps: list[str], fps: float,
-          intensity: float | np.ndarray, rng: np.random.Generator, encoded: bool = False) -> tuple[Path, list[str] | None, dict]:
-    """MPEG-4 Part 2 round trip with I-frame drops, P-frame blooms and byte corruption.
-
-    `encoded`: `src` is already the clean m4v (see `_keyframes`).
-    """
-    if "datamosh" not in steps and "bytes" not in steps:
-        return src, None, {}
-    rep: dict = {}
-    m4v = src if encoded else video.encode_m4v(src, work / f"{name}_clean.m4v", fps=fps,
-                                               keyframes=_keyframes(events, steps))
-    header, vops = video.split_vops(m4v.read_bytes())
-    rep["vops"] = {"count": len(vops), "i_frames": sum(video.vop_type(v) == video.I_VOP for v in vops)}
-    if "datamosh" in steps:
-        vops, rep["datamosh"] = video.datamosh(vops, events)
-    if "bytes" in steps:
-        vops, rep["bytes_corrupted"] = video.corrupt_bytes(vops, events.load, intensity, rng)
-    out = video.write_m4v(work / f"{name}_glitched.m4v", header, vops)
-    return out, ["-f", "m4v", "-r", f"{fps}"], rep
-
-
-def _keyframes(events: Events, steps: list[str]) -> list[int]:
-    return events.keyframes if "datamosh" in steps else []
-
-
 def _lighter(events: Events, k: float, rng: np.random.Generator) -> Events:
     """Same moments as the base, fewer and shorter (keyframes kept → it heals fast)."""
     return replace(
@@ -99,8 +74,9 @@ def apply(
         src = lossy
         report["genloss_passes"] = passes
     status("mosh base")
-    base_src, base_args, report["base"] = _mosh(src, work, "base", events, steps=steps, fps=fps,
-                                                intensity=k, rng=rng)
+    base_src, base_args, report["base"] = video.mosh_bitstream(
+        src, work, "base", events, steps=steps, fps=fps, intensity=k, rng=rng,
+    )
     applied = report["base"].get("datamosh", {"dropped": [], "bloomed": []})
     events.drops, events.blooms = applied["dropped"], applied["bloomed"]  # what really happened
 
@@ -124,7 +100,8 @@ def apply(
     comp_path = work / "top_clean.m4v"
     last = np.zeros((h, w, 3), np.uint8)
     if top:  # straight into the MPEG-4 encoder for the light global glitch
-        writer = VideoWriter(comp_path, width=w, height=h, fps=fps, codec_args=video.m4v_args(fps, _keyframes(events, top_steps)))
+        keyframes = events.keyframes if "datamosh" in top_steps else []
+        writer = VideoWriter(comp_path, width=w, height=h, fps=fps, codec_args=video.m4v_args(fps, keyframes))
     else:
         writer = VideoWriter(output, width=w, height=h, fps=fps, audio=audio, crf=crf)
     with writer:
@@ -148,8 +125,10 @@ def apply(
 
     # ── top: light global glitch over everything ──
     status("top glitch")
-    top_src, top_args, report["top"] = _mosh(comp_path, work, "top", _lighter(events, top_glitch, rng), steps=top_steps,
-                                             fps=fps, intensity=k * top_glitch, rng=rng, encoded=True)
+    top_src, top_args, report["top"] = video.mosh_bitstream(
+        comp_path, work, "top", _lighter(events, top_glitch, rng), steps=top_steps,
+        fps=fps, intensity=k * top_glitch, rng=rng, encoded=True,
+    )
     status("final encode")
     frames = read_frames(top_src, width=w, height=h, fps=fps, duration=dur, input_args=top_args, tolerant=True)
     with VideoWriter(output, width=w, height=h, fps=fps, audio=audio, crf=crf) as writer:

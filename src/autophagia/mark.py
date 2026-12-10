@@ -11,11 +11,10 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from autophagia.look import COLOURS, STYLES, bgr
 from paraphasia.grid import FIRA, FONTS
 from paraphasia.see import Region
 
-COLOURS = {"orange": "FF4F00", "blue": "0026FF", "red": "FF1020", "yellow": "FFE600", "green": "00F060", "magenta": "FF00B8"}
-STYLES = {"axes": 0.5, "box": 0.5}  # two lines across the frame that meet on the thing / its bounding box
 OVER = 0.5  # share of a thing the machine must see something on, in the picture it made, to name it that …
 RENAME = 0.45  # … and how sure it must be: this, and at least as sure as of the real name
 REAL = 0.5  # how sure of a thing in the video the machine must be to mark it
@@ -28,16 +27,6 @@ FAST = 0.6  # … at most so many frame widths a second
 BIGGEST = 0.6  # share of the frame above which a thing is a background
 SMALL, LARGE = 30, 120  # px at 1080: a word's height, by the size of its thing
 
-
-def bgr(name: str) -> tuple[int, int, int]:
-    """A colour's name, or RRGGBB → BGR."""
-    h = COLOURS.get(name, name).lstrip("#")
-    try:
-        if len(h) != 6:
-            raise ValueError
-        return tuple(int(h[i:i + 2], 16) for i in (4, 2, 0))
-    except ValueError:
-        raise ValueError(f"colour must be RRGGBB or one of {', '.join(COLOURS)}") from None
 
 
 def rename(things: list[Region], seen: list[Region]) -> list[Region]:

@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "resources": {
+      "resources/": "studio/",
+      "../node_modules/dockview-react/LICENCE.md": "studio/notices/Dockview-LICENCE.md"
+    }
+  }
+}

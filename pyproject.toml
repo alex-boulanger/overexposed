@@ -1,18 +1,23 @@
 [project]
 name = "overexposed"
 version = "0.1.0"
-description = "Computer vision maxxing: absurdly too much CV, feedback loops, codec glitch."
+description = "Render engine for Overexposed Studio."
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "numpy>=2.0",
+    "opencv-python>=4.10",
+    "pydantic>=2.8",
+]
+
+[project.optional-dependencies]
+experiments = [
     "allosaurus>=1.0.2",
+    "cactus-compute>=4.3.1",
     "lap>=0.5.14",
     "moderngl>=5.13.0",
-    "numpy>=2.0",
     "onnxruntime>=1.32.0",
     "open-clip-torch>=4.2.2",
-    "opencv-python>=4.10",
     "praat-parselmouth>=0.4.7",
-    "pydantic>=2.8",
     "pyyaml>=6.0",
     "rich>=13.7",
     "scipy>=1.18.1",
@@ -22,16 +27,6 @@ dependencies = [
     "yt-dlp>=2026.11.23",
 ]
 
-[project.scripts]
-hyperopsia = "hyperopsia.cli:app"
-exovox = "exovox.cli:app"
-xenolalia = "xenolalia.cli:app"
-harvest = "harvest.cli:app"
-paraphasia = "paraphasia.cli:app"
-autophagia = "autophagia.cli:app"
-teleopsia = "teleopsia.cli:app"
-ingest = "ingest.cli:app"
-
 [dependency-groups]
 dev = ["pytest>=8.0"]
 
@@ -40,7 +35,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/shared", "src/hyperopsia", "src/exovox", "src/xenolalia", "src/harvest", "src/paraphasia", "src/autophagia", "src/teleopsia", "src/ingest"]
+packages = ["src/shared", "src/hyperopsia", "src/exovox", "src/xenolalia", "src/harvest", "src/paraphasia", "src/autophagia", "src/teleopsia", "src/palinopsia", "src/ingest", "src/overexposed_studio"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

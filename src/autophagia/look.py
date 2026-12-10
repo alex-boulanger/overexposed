@@ -6,8 +6,6 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from autophagia.mark import COLOURS, STYLES, bgr
-
 LUMA = np.array([0.114, 0.587, 0.299], np.float32)
 GREY = 0.85  # the picture is dimmed this much, so that the colour stands out
 OVERFLOWS = {  # what happens past white
@@ -16,6 +14,20 @@ OVERFLOWS = {  # what happens past white
     "wrap": 0.25,  # the colour starts again from black (an 8-bit overflow)
 }
 
+
+COLOURS = {"orange": "FF4F00", "blue": "0026FF", "red": "FF1020", "yellow": "FFE600", "green": "00F060", "magenta": "FF00B8"}
+STYLES = {"axes": 0.5, "box": 0.5}  # two lines across the frame that meet on the thing / its bounding box
+
+
+def bgr(name: str) -> tuple[int, int, int]:
+    """A colour's name, or RRGGBB → BGR."""
+    h = COLOURS.get(name, name).lstrip("#")
+    try:
+        if len(h) != 6:
+            raise ValueError
+        return tuple(int(h[i:i + 2], 16) for i in (4, 2, 0))
+    except ValueError:
+        raise ValueError(f"colour must be RRGGBB or one of {', '.join(COLOURS)}") from None
 
 @dataclass(frozen=True)
 class Look:

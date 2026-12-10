@@ -56,6 +56,20 @@ wheels = [
 ]
 
 [[package]]
+name = "cactus-compute"
+version = "4.3.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "huggingface-hub" },
+    { name = "pillow" },
+    { name = "pydantic" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/0f/4b/99c77fa2b36396d157e21070abf7e30f4ba3739690402d5163dafcd8da52/cactus_compute-4.3.1.tar.gz", hash = "sha256:381446d3ffd403fc806c55d4d48a1d5ddd068ee4efe2ff58e13a12217085b3a0", size = 202127, upload-time = "2026-11-29T23:07:10.326Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/b2/5d/642939c980edc75754c14cb2d1de8a6310cb0f86d98079b8bb96ec31f79d/cactus_compute-4.3.1-py3-none-any.whl", hash = "sha256:024b00f3e62c6c27f16d07752b509a1afca531cf59fcc540d15540fc533468a8", size = 169067, upload-time = "2026-11-29T23:07:09.182Z" },
+]
+
+[[package]]
 name = "certifi"
 version = "2026.11.20"
 source = { registry = "https://pypi.org/simple" }
@@ -914,15 +928,20 @@ name = "overexposed"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "numpy" },
+    { name = "opencv-python" },
+    { name = "pydantic" },
+]
+
+[package.optional-dependencies]
+experiments = [
     { name = "allosaurus" },
+    { name = "cactus-compute" },
     { name = "lap" },
     { name = "moderngl" },
-    { name = "numpy" },
     { name = "onnxruntime" },
     { name = "open-clip-torch" },
-    { name = "opencv-python" },
     { name = "praat-parselmouth" },
-    { name = "pydantic" },
     { name = "pyyaml" },
     { name = "rich" },
     { name = "scipy" },
@@ -939,23 +958,25 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "allosaurus", specifier = ">=1.0.2" },
-    { name = "lap", specifier = ">=0.5.14" },
-    { name = "moderngl", specifier = ">=5.13.0" },
+    { name = "allosaurus", marker = "extra == 'experiments'", specifier = ">=1.0.2" },
+    { name = "cactus-compute", marker = "extra == 'experiments'", specifier = ">=4.3.1" },
+    { name = "lap", marker = "extra == 'experiments'", specifier = ">=0.5.14" },
+    { name = "moderngl", marker = "extra == 'experiments'", specifier = ">=5.13.0" },
     { name = "numpy", specifier = ">=2.0" },
-    { name = "onnxruntime", specifier = ">=1.32.0" },
-    { name = "open-clip-torch", specifier = ">=4.2.2" },
+    { name = "onnxruntime", marker = "extra == 'experiments'", specifier = ">=1.32.0" },
+    { name = "open-clip-torch", marker = "extra == 'experiments'", specifier = ">=4.2.2" },
     { name = "opencv-python", specifier = ">=4.10" },
-    { name = "praat-parselmouth", specifier = ">=0.4.7" },
+    { name = "praat-parselmouth", marker = "extra == 'experiments'", specifier = ">=0.4.7" },
     { name = "pydantic", specifier = ">=2.8" },
-    { name = "pyyaml", specifier = ">=6.0" },
-    { name = "rich", specifier = ">=13.7" },
-    { name = "scipy", specifier = ">=1.18.1" },
-    { name = "soundfile", specifier = ">=0.14.0" },
-    { name = "typer", specifier = ">=0.12" },
-    { name = "ultralytics", specifier = ">=8.4.224" },
-    { name = "yt-dlp", specifier = ">=2026.11.23" },
+    { name = "pyyaml", marker = "extra == 'experiments'", specifier = ">=6.0" },
+    { name = "rich", marker = "extra == 'experiments'", specifier = ">=13.7" },
+    { name = "scipy", marker = "extra == 'experiments'", specifier = ">=1.18.1" },
+    { name = "soundfile", marker = "extra == 'experiments'", specifier = ">=0.14.0" },
+    { name = "typer", marker = "extra == 'experiments'", specifier = ">=0.12" },
+    { name = "ultralytics", marker = "extra == 'experiments'", specifier = ">=8.4.224" },
+    { name = "yt-dlp", marker = "extra == 'experiments'", specifier = ">=2026.11.23" },
 ]
+provides-extras = ["experiments"]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=8.0" }]

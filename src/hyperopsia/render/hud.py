@@ -202,7 +202,8 @@ class Renderer:
         self._lines(img, get("lines"))
         self._orb(img, get("orb"), ctx)
         self._corners(img, get("corners"), ctx)
-        self._flow_arrows(img, get("flow"), ctx)
+        if self.lay.motion_arrows:
+            self._flow_arrows(img, get("flow"), ctx)
         self._yoloe(img, get("yoloe"), ctx)
         self._boxes(img, get("yolo"), ctx)
         self._box_labels(img, get("cls"), ctx)

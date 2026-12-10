@@ -117,6 +117,28 @@ def write_m4v(path: Path, header: bytes, vops: list[bytes]) -> Path:
     return path
 
 
+def mosh_bitstream(
+    src: Path, work: Path, name: str, events: Events, *, steps: list[str], fps: float,
+    intensity: float | np.ndarray, rng: np.random.Generator, encoded: bool = False,
+) -> tuple[Path, list[str] | None, dict]:
+    """Apply a prepared event plan to a clean MPEG-4 stream."""
+    has_mosh, has_bytes = "datamosh" in steps, "bytes" in steps
+    if not (has_mosh or has_bytes):
+        return src, None, {}
+    keyframes = events.keyframes if has_mosh else []
+    clean = src if encoded else encode_m4v(src, work / f"{name}_clean.m4v", fps=fps, keyframes=keyframes)
+    header, vops = split_vops(clean.read_bytes())
+    if not vops:
+        raise ValueError("Datamosh could not encode any video frames.")
+    report: dict = {"vops": {"count": len(vops), "i_frames": sum(vop_type(v) == I_VOP for v in vops)}}
+    if has_mosh:
+        vops, report["datamosh"] = datamosh(vops, events)
+    if has_bytes:
+        vops, report["bytes_corrupted"] = corrupt_bytes(vops, events.load, intensity, rng)
+    output = write_m4v(work / f"{name}_glitched.m4v", header, vops)
+    return output, ["-f", "m4v", "-r", str(fps)], report
+
+
 def chroma_abuse(frame: np.ndarray, amount: float) -> np.ndarray:
     """Reinterpret the I420 buffer with misaligned chroma planes. `amount` 0..1."""
     if amount <= 0:
@@ -130,4 +152,22 @@ def chroma_abuse(frame: np.ndarray, amount: float) -> np.ndarray:
     yuv[ys + cs : ys + 2 * cs] = np.roll(v, -shift // 2)
     if amount > 0.85:  # plane swap at saturation
         yuv[ys : ys + cs], yuv[ys + cs : ys + 2 * cs] = yuv[ys + cs : ys + 2 * cs].copy(), yuv[ys : ys + cs].copy()
+    return cv2.cvtColor(yuv.reshape(h * 3 // 2, w), cv2.COLOR_YUV2BGR_I420)
+
+
+def chroma_offset(frame: np.ndarray, x: float, y: float, border: str, swap: bool) -> np.ndarray:
+    """Shift both chroma planes by fractions of the frame dimensions, keeping luma in place."""
+    if not (x or y or swap):
+        return frame
+    h, w = frame.shape[:2]
+    yuv = cv2.cvtColor(frame, cv2.COLOR_BGR2YUV_I420).ravel()
+    width, height = w // 2, h // 2
+    chroma = yuv[w * h:].reshape(2, height, width)
+    if x or y:
+        transform = np.float32([[1, 0, x * width], [0, 1, y * height]])
+        border_mode = cv2.BORDER_WRAP if border == "wrap" else cv2.BORDER_REPLICATE
+        for plane in chroma:
+            plane[:] = cv2.warpAffine(plane, transform, (width, height), borderMode=border_mode)
+    if swap:
+        chroma[:] = chroma[::-1].copy()
     return cv2.cvtColor(yuv.reshape(h * 3 // 2, w), cv2.COLOR_YUV2BGR_I420)

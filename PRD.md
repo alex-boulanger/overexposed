@@ -1,72 +1,67 @@
-# EXOVOX — MVP PRD
+# Overexposed Studio
 
-## Concept
+An offline node editor for short audiovisual treatments. The first users are artists on Apple Silicon Macs. They should be able to move the same datamosh before or after a Hyperopsia HUD, preview both with the same seed, then export their choice with source audio.
 
-An experimental generative audiovisual artwork featuring a non-human choir. Physically synthesized voices drive the deformation of abstract organic sculptures.
+## Product decisions
 
-## Objective
+- Extract a node when the artist needs to route its output or change where it runs. Hyperopsia's separate HUD and picture are the first seam. Keep recursive effects such as Palinopsia intact until a workflow needs their intermediate data.
+- Use React, TypeScript, Vite, and React Flow inside Tauri. Keep the render worker in Python with OpenCV and FFmpeg. Use Rust for native app integration and process management. Revisit Python-owned render code after measuring a bottleneck.
+- Studio is the artist workflow. Keep the original experiments as source material and develop new controls through the node catalog.
 
-Generate a 30-second vertical video from a single seed, ready to publish as an Instagram Reel or YouTube Short.
+## First workflow
 
-## Stack
+- Open a local clip up to 60 seconds. Start from the wired example, move and reconnect nodes, edit the seed and glitch intensity, and save or reopen a versioned JSON project. Relink a moved source with the file picker.
+- Render a selected range up to five seconds at 540 × 960 and up to 12 fps. Scrub that result or render a still for the selected node in the viewer. Mark previews stale when the graph or range changes. Each selected range starts with fresh temporal and codec state.
+- Export a 1080 × 1920 H.264 MP4 at source frame rate capped at 30 fps. Include AAC when the source has audio and its audio port is connected. Show progress, allow cancellation, and publish the export only after a successful encode.
+- Open settings from the node in a popover. Keep Preview on the right by default, with resize, collapse, and edge docking. Store its layout as an app preference. Keep file commands in the native File menu.
 
-- **uv** — Python dependency and project management.
-- **Chimera CLI** — physical vocal synthesis.
-- **NumPy / SoundFile** — audio composition and analysis.
-- **ModernGL / GLSL** — offline GPU rendering.
-- **FFmpeg** — video encoding.
+## Engine and release
 
-## Requirements
+- Source emits video and optional audio. Hyperopsia HUD emits an overlay and glitch signals. Datamosh consumes video and signals. Composite places the overlay on a video. Export consumes video and optional audio. Both starter arrangements use signals from the same clean input.
+- Motion Analysis emits signals without drawing an overlay. Chroma Drift, Generation Loss, Frame Feedback, and Autophagia Wake shape the video path. Video Mix combines two video branches. Audio Glitch uses motion signals to bitcrush and stutter the audio path.
+- Glitch Events turns motion signals into a timing plan that Datamosh and Audio Glitch can share. Each effect can instead use motion signals directly.
+- Python validates ports and cycles and executes the dependencies of the Export node. Save incomplete graphs. Normalize branches to one frame grid and keep scratch files per render. Keep the original presets with the experimental modules. Defer persistent graph caching and arbitrary graph cycles.
+- Target macOS 15+ on Apple Silicon. Bundle the Python worker, FFmpeg and ffprobe. The artist installer requires Developer ID signing, notarization, and an offline run on a clean target machine.
+- Verify identical event inputs across routes, clean HUD compositing, frame count, source audio sync, silent exports, missing-media recovery, project round-trip, and cancellation during encoding.
 
-- Generate three independent voices: human, songbird and seal (songbird ~415 Hz–1.4 kHz, seal in the human's octave), over a bass line (alligator, 55–220 Hz).
-- Every singer is generated per seed: a continuous blend of Chimera's male/female/child anatomies and a voice source (pressure, tension, breathiness, roughness, fry, brightness, vibrato, drift) that follows the arc. The lead is one singer; each choir part (low, mid, high) is a section of two, plus a drifting-delay ensemble in the mix. Creatures get seeded offsets on all their non-pitch parameters.
-- The creature cast is drawn per seed: the high role is a songbird or a seal, the middle role a seal or a songbird, the low role an alligator (its pitch stops at 120 Hz) or a seal; each creature sings only where it really can. Half the pieces invite an elephant guest that interrupts with trumpets, squeaks and rumbles (its trumpet can't hold a note).
-- A theme (4–6 notes) per piece: stated plainly first, then it keeps returning transformed (transposed, inverted, reversed, slower, faster, fragmented), mostly in canons; in chorales and breaths it can become the chord progression.
-- The choir chants the lead's invented language homophonically (chords with voice-leading); the lead declaims it. The language (written in Turkish orthography, read by Chimera's Turkish front end as IPA) is a seeded set of onsets, vowels and codas forming a small recurring lexicon.
-- The form is generated per seed: a random intensity curve over the loop (peaks anywhere, whole cycles so it loops), cut into 1–6 episodes. Each episode draws a texture by intensity (tutti, dialogue, canon, chorale, solo, creatures, breath; the most intense is always tutti; neighbours always differ), its cast, choir parts and mode (chant or hum), harmonic rhythm, bass pedal and sometimes a key move; the loop point is always home. The lead is the protagonist: it opens most episodes and appears in nearly all of them.
-- Sculptures react to the simulation itself: the lead's articulators (jaw, lips, tongue) and the creatures' state (seal pulsing, syrinx interval, alligator chaos).
-- Procedural composition with call-and-response patterns. Scale (`--scale`): major, minor, any diatonic mode (triads, no diminished chords, functional root motion, held melody notes on chord tones) or microtonal (17/19/22/24/31-EDO, the scale's own chords); random by default.
-- Space follows the story: the reverb send changes per episode (dry, close solo → cathedral chorale, wider still for breath) and the high and mid creatures move across the stereo field between episodes, all crossfaded and periodic so the loop stays seamless.
-- All voices render in parallel (one process each).
-- Stereo mix: per-voice LUFS targets relative to the lead (lead dry and forward with a presence lift; choir 9–10 LU under for dynamics; bass ~8 LU under), EQ cuts and peaking bands, panning, reverb sends with a band-limited return, bass/choir ducking under the lead, light bus compression, master tone, −14 LUFS.
-- Raymarched organic SDF geometry reacting to individual voice amplitudes.
-- Deterministic generation from a seed.
-- Seamless audiovisual loop.
-- Export MP4: 1080 × 1350 (4:5) by default, 1080 × 1920 with `--format reel`; 30 FPS, H.264, AAC stereo.
+## Proposal for reusable nodes
 
-## Project structure
+Start from a working patch. Roll the pipeline, preview the result, and change one thing. Give each node a clear job and a few controls with a visible effect. Extract a new node when its output is useful to another branch or its position changes the result. Keep internal frame processing inside the effect. Preserve Hyperopsia and Autophagia looks as starter patches or presets.
 
-Lives in the `overexposed` repo next to pivision; its output can be fed to pivision (`--to-input`).
+### Parameter controls
 
-```text
-src/exovox/
-├── cli.py            # uv run exovox --seed 42
-├── compose.py        # seeded scale, language, singers, call-and-response
-├── synth.py          # Chimera: humans via chimera-singer, creatures via chimera-creatures (from overexposed.chimera)
-├── mix.py            # panning, reverb, loop wrap, per-voice envelopes
-├── render.py         # ModernGL offline render
-└── shaders/
-    └── choir.glsl
-crates/chimera-tools/     # Rust on the chimera crate, shared: chimera-creatures (creature score → WAV), chimera-singer (any body blend + voice source), chimera-speaker (timed speech, measured pitch: xenolalia)
-src/overexposed/          # shared lib: chimera (binaries, Singer), audio (LUFS), ipa, hud (Chimera HUD), media (ffmpeg), reframe
-vendor/chimera/           # Chimera (MIT)
-output/
-```
+- Keep each node popover flat. Show a short list of controls that visibly change the result, with a value and unit beside each slider. Prefer widening a useful control and leave smaller decisions to the preset or renderer. Keep Source and Export file actions in their existing locations.
+- Use one catalog for frontend controls, Python validation, and random sampling. Give each setting an explicit type, default, and valid range. Store a separate sampling range or set of choices for **Random pipeline**. A Wake trail can accept 0.1–12 s while a roll usually picks 0.8–3.2 s. Let selected recipes reach the extremes deliberately.
+- Keep modes such as motion detection automatic by default. Give artists controls over sensitivity, timing, and how strongly the result is applied. Use time or frame-relative units where the same setting should carry from preview to export.
+- Leave existing defaults, node IDs, and seed behavior in place for saved projects. Where a new control changes an algorithm, keep a compatibility mode for the old settings. Save the graph and sampled values so a take can be reopened on its own.
 
-## Usage
+### Proposed controls by node
 
-```bash
-uv sync
-uv run exovox --seed 42 --duration 30
-```
+These are starting ranges for clip tests. Each row gives the controls to consider for the frontend.
 
-## Acceptance criteria
+| Current node | Proposed job and controls |
+| --- | --- |
+| Source | Prepare the input. Expose framing (**Fill**, **Fit**) and horizontal and vertical crop center at 0–100%. |
+| Motion Analysis | Measure movement for multiple consumers. Expose **Sensitivity**, then smoothing at 0–2 s and analysis scale at ⅛–½ resolution. |
+| Hyperopsia HUD | Draw an overlay, with optional upstream motion data. Keep layout, palette, and opacity. Extend density from 0.25–3× to 0.1–5×. Add independent switches for Motion arrows, Stats, Histogram, and Ticker. |
+| Datamosh | Apply keyframe drops and frame repeats. Keep **Intensity** and add a strategy (**Melt**, **Bloom**, **Both**). Offer a rhythm interval of 0.1–8 s, drop probability of 0–100%, and repeat length of 0.08–3 s. Use a seeded rhythm for standalone use. |
+| Chroma Drift | Displace color planes. Keep the existing intensity mode and add signed horizontal and vertical offsets of −25% to +25% of frame size, with **Wrap** or **Clamp** and a channel swap. |
+| Generation Loss | Re-encode for visible compression damage. Start with **Passes** and **Quality**. Test 0–12 passes against the current cap of 6. |
+| Frame Feedback | Reuse the previous frame. Extend history mix from 0–95% to 0–99.5% and expose transform speed. Test 0.25–4× zoom and −180° to +180° rotation per second. Keep feedback state inside the node. |
+| Autophagia Wake | Accumulate motion trails. Extend trail and time per stop from 0.2–6 s to 0.1–12 s. Add a write coverage limit of 1–30% of the frame. |
+| Video Mix | Blend video branches with **Amount** and **Mode**. Add **Normal**, **Add**, **Multiply**, and **Difference**. Accept an optional mask when the mask port exists. |
+| Composite | Place an overlay over video. Share blend operations with Video Mix and retain its overlay input and alpha handling. Expose opacity at 0–100% and blend mode. |
+| Audio Glitch | Shape audio independently or follow a shared glitch event stream. Expose a wet mix at 0–100%, bit depth at 2–16 bits, and stutter length at 0.02–2 s. |
+| Export | Write the result. Expose a quality preset in the export flow. Keep encoder and container settings fixed for the first pass. |
 
-- One command generates a complete audiovisual artwork.
-- Different seeds produce distinct compositions.
-- Audio and visuals remain synchronized.
-- Output is ready for social media publication.
+### Hyperopsia HUD switches
 
-## Out of scope
+Put **Motion arrows**, **Stats**, **Histogram**, and **Ticker** under a compact **Show** label in the popover. Each switch can be used alongside the others. **Layout** supplies the initial selection and places the panels automatically. Switching an element on includes it even if the seed left it out. Saved patches with no explicit switches use their original layout defaults. The signals output stays available to downstream nodes at every switch setting.
 
-GUI, real-time rendering, interactive agents, surround sound, web deployment, custom synthesis engine.
+### Refactor order
+
+1. **Prototype three nodes.** Start with Datamosh, Chroma Drift, and Frame Feedback. Separate their coupled controls, wire the catalog to the popover, and test the ranges on static footage, motion, and hard cuts. Keep the starter patch and existing saved graphs renderable.
+2. **Share the outputs that people wire.** Factor glitch event planning out of the renderer so a single optional **Glitch Events** node can drive both Datamosh and Audio Glitch. Keep their direct inputs and seeded defaults usable. Share blending across Video Mix and Composite. Give Motion Analysis and HUD a common analysis implementation before adding more analysis ports.
+3. **Prove one mask workflow.** Use a motion-derived mask to blend a clean video branch and a moshed branch. Define a mask as a single-channel 0–1 image sequence aligned to the video. A future 3D node can emit the same mask type, so the compositor and downstream effects can use either source.
+
+For each step, verify that a reopened patch renders the same take for the same source, seed, and render settings. Check the extremes for frame count, audio sync, render cost, and cancellation. The creative test is whether a single edit yields an interesting variation without spending the session tuning or rewiring.

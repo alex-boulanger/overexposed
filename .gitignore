@@ -12,3 +12,9 @@ models/
 
 target/
 vendor/chimera/
+
+studio/node_modules/
+studio/dist/
+studio/package-work/
+studio/src-tauri/resources/
+studio/src-tauri/gen/schemas/

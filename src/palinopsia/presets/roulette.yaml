@@ -1,0 +1,7 @@
+# nothing decided
+generations: [1, 6]
+rate: [2, 8]
+burn: [0.5, 5]
+trail: [1, 8]
+glitch_intensity: [0, 0.2]
+glitch_overlay: [0, 0.4]

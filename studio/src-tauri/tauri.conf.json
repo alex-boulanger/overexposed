@@ -1,0 +1,32 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Overexposed Studio",
+  "version": "0.4.0",
+  "identifier": "studio.overexposed.editor",
+  "build": {
+    "beforeDevCommand": "bun run dev",
+    "beforeBuildCommand": "bun run build",
+    "devUrl": "http://127.0.0.1:1420",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [{
+      "label": "main",
+      "title": "Overexposed Studio",
+      "width": 1360,
+      "height": 850,
+      "minWidth": 980,
+      "minHeight": 670
+    }],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data: asset: http://asset.localhost; media-src asset: http://asset.localhost; style-src 'self' 'unsafe-inline'",
+      "assetProtocol": { "enable": true, "scope": ["$APPCACHE/previews/**/*.mp4", "$APPCACHE/previews/**/*.png"] }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["dmg"],
+    "icon": ["icons/icon.png", "icons/icon.icns"],
+    "macOS": { "minimumSystemVersion": "15.0" }
+  }
+}

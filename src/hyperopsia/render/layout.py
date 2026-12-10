@@ -38,6 +38,7 @@ class Layout:
     chrome: set[str] = field(default_factory=set)
     scheme: str = "debug"
     hue: float = 0.0  # rotation of the scheme's hues (0..1)
+    motion_arrows: bool = True
 
     @property
     def cv_font(self) -> int:

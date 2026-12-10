@@ -1,0 +1,6 @@
+# one or two generations, slight misregistration, slow fade
+generations: [1, 2]
+burn: [3, 6]
+trail: [1, 6]
+glitch_intensity: 0
+glitch_overlay: [0, 0.1]
