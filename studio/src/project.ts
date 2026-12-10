@@ -1,19 +1,25 @@
 import catalog from '../../src/overexposed_studio/node_catalog.json'
 
 export type Kind = keyof typeof catalog
-type PortType = 'video' | 'audio' | 'overlay' | 'signals' | 'events'
+export type PortType = 'video' | 'audio' | 'overlay' | 'signals' | 'events'
 export type SettingValue = number | string | boolean
 export type Setting = { label: string; when?: { mode: string } } & (
   { type: 'number' | 'integer'; default: number; min: number; max: number; step: number; unit?: string; random?: { min: number; max: number } } |
   { type: 'choice'; default: string; choices: Record<string, string>; random?: string[] } |
   { default: boolean; type: 'boolean'; group?: 'show' }
 )
+export type Category = 'input' | 'motion' | 'vision' | 'mosh' | 'composite' | 'audio' | 'output'
+export const categories: Record<Category, string> = {
+  input: 'Input', motion: 'Motion', vision: 'Vision', mosh: 'Mosh', composite: 'Composite', audio: 'Audio', output: 'Output',
+}
 type Definition = {
   label: string
+  category: Category
   description: string
   inputs: Record<string, PortType>
   outputs: Record<string, PortType>
   oneOfInputs?: string[]
+  optional?: string[]
   settings?: Record<string, Setting>
 }
 
@@ -38,6 +44,27 @@ export function settingValue(node: GraphNode, key: string, setting: Setting): Se
   return node.params?.[key] ?? (node.kind === 'datamosh' && key === 'intensity' ? node.intensity : null) ?? setting.default
 }
 
+export function visibleSettings(node: GraphNode): [string, Setting][] {
+  const settings = definition[node.kind].settings ?? {}
+  const mode = settings.mode && settingValue(node, 'mode', settings.mode)
+  return Object.entries(settings).filter(([, setting]) => !setting.when || setting.when.mode === mode)
+}
+
+export function formatSetting(setting: Setting, value: SettingValue): string {
+  if (setting.type === 'boolean') return value ? 'On' : 'Off'
+  if (setting.type === 'choice') return setting.choices[String(value)] ?? String(value)
+  if (setting.unit === '%') return `${Math.round(Number(value) * 100)}%`
+  return `${value}${setting.unit ?? ''}`
+}
+
+/** Inputs that must be wired before the node can render; each one-of group counts once. */
+export function missingInputs(kind: Kind, wired: (port: string) => boolean): string[] {
+  const { inputs, oneOfInputs = [], optional = [] } = definition[kind]
+  const missing = Object.keys(inputs).filter(port => !oneOfInputs.includes(port) && !optional.includes(port) && !wired(port))
+  if (oneOfInputs.length && !oneOfInputs.some(wired)) missing.push(oneOfInputs.join(' or '))
+  return missing
+}
+
 export function portType(kind: Kind, side: 'inputs' | 'outputs', port: string): PortType | undefined {
   const ports = definition[kind][side]
   return Object.hasOwn(ports, port) ? ports[port] : undefined
@@ -52,11 +79,11 @@ export function starter(): Project {
   return {
     schema_version: 1, seed: 7,
     nodes: [
-      { id: 'source', kind: 'source', x: 0, y: 170 },
-      { id: 'hud', kind: 'hud', x: 235, y: 0 },
-      { id: 'datamosh', kind: 'datamosh', x: 235, y: 230, intensity: 0.75 },
-      { id: 'composite', kind: 'composite', x: 475, y: 125 },
-      { id: 'export', kind: 'export', x: 715, y: 125 },
+      { id: 'source', kind: 'source', x: 0, y: 176 },
+      { id: 'hud', kind: 'hud', x: 240, y: 0 },
+      { id: 'datamosh', kind: 'datamosh', x: 240, y: 240, intensity: 0.75 },
+      { id: 'composite', kind: 'composite', x: 480, y: 128 },
+      { id: 'export', kind: 'export', x: 720, y: 128 },
     ],
     edges: [
       { source: 'source', output: 'video', target: 'hud', input: 'video' },

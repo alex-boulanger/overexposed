@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import time
 from collections.abc import Callable, Iterator
 from contextlib import closing, nullcontext
 from dataclasses import dataclass, replace
@@ -28,6 +29,7 @@ from shared.media import VideoInfo, VideoWriter, ffmpeg, probe, read_frames, req
 from overexposed_studio.graph import CATALOG, Job, Node, Setting
 
 Progress = Callable[[str, float | None], None]
+NodeTiming = Callable[[str | None, float | None], None]
 
 
 @dataclass(frozen=True)
@@ -261,7 +263,11 @@ def events_still(events: Events) -> np.ndarray:
     return trace_image(timing, f"Drops {len(events.drops)}   Blooms {len(events.blooms)}")
 
 
-def render(job: Job, progress: Progress = lambda _stage, _fraction: None) -> None:
+def render(
+    job: Job, progress: Progress = lambda _stage, _fraction: None,
+    timing: NodeTiming = lambda _node, _ms: None,
+) -> None:
+    """Runs the plan. `timing(id, None)` marks a node as started and `timing(id, ms)` reports its wall time."""
     order, ports = job.project.plan(job.node_id)
     source = next(node for node in order if node.kind == "source")
     if source.path is None:
@@ -285,7 +291,9 @@ def render(job: Job, progress: Progress = lambda _stage, _fraction: None) -> Non
         label = {"source": "Preparing source", "export": "Encoding MP4"}.get(node.kind, CATALOG[node.kind]["label"])
         if node.kind == "export" and job.mode == "still":
             label = "Preparing export frame"
+        timing(node.id, None)
         progress(label, index / len(order))
+        started = time.perf_counter()
         work = job.work / str(index)
         work.mkdir(parents=True)
         output = work / "video.mkv"
@@ -362,6 +370,7 @@ def render(job: Job, progress: Progress = lambda _stage, _fraction: None) -> Non
                     encode(video, audio, job.output)
             case _:
                 raise ValueError(f"No renderer for {node.kind}.")
+        timing(node.id, (time.perf_counter() - started) * 1000)
 
     if job.mode == "still":
         target = order[-1]
@@ -381,4 +390,5 @@ def render(job: Job, progress: Progress = lambda _stage, _fraction: None) -> Non
         if not cv2.imwrite(str(job.output), image):
             raise ValueError("Could not write the node preview.")
 
+    timing(None, None)
     progress("Done", 1.0)

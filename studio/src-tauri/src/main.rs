@@ -10,8 +10,8 @@ use std::sync::Mutex;
 use std::{env, fs};
 use tauri::{
     ipc::Channel,
-    menu::{Menu, MenuItem, PredefinedMenuItem, Submenu},
-    AppHandle, Emitter, Manager,
+    menu::Menu,
+    AppHandle, Manager,
 };
 use tempfile::{Builder, TempDir};
 
@@ -339,65 +339,11 @@ fn cancel_render(jobs: tauri::State<'_, Jobs>, id: String) {
     }
 }
 
-fn studio_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
-    let menu = Menu::default(app)?;
-    let file = match menu.items()?.into_iter().find_map(|item| {
-        item.as_submenu()
-            .filter(|submenu| submenu.text().as_deref().ok() == Some("File"))
-            .cloned()
-    }) {
-        Some(file) => file,
-        None => {
-            let file = Submenu::new(app, "File", true)?;
-            menu.insert(&file, 1)?;
-            file
-        }
-    };
-    file.insert_items(
-        &[
-            &MenuItem::with_id(app, "studio-new", "New Project", true, Some("CmdOrCtrl+N"))?,
-            &MenuItem::with_id(
-                app,
-                "studio-open",
-                "Open Project…",
-                true,
-                Some("CmdOrCtrl+O"),
-            )?,
-            &MenuItem::with_id(
-                app,
-                "studio-save",
-                "Save Project",
-                true,
-                Some("CmdOrCtrl+S"),
-            )?,
-            &PredefinedMenuItem::separator(app)?,
-            &MenuItem::with_id(
-                app,
-                "studio-export",
-                "Export MP4…",
-                true,
-                Some("CmdOrCtrl+Shift+E"),
-            )?,
-            &PredefinedMenuItem::separator(app)?,
-        ],
-        0,
-    )?;
-    Ok(menu)
-}
-
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .menu(studio_menu)
-        .on_menu_event(|app, event| {
-            let id = event.id().as_ref();
-            if matches!(
-                id,
-                "studio-new" | "studio-open" | "studio-save" | "studio-export"
-            ) {
-                let _ = app.emit_to("main", "studio-file", id);
-            }
-        })
+        // The system menu keeps only the standard app and edit items; Studio's commands live in the window.
+        .menu(Menu::default)
         .setup(|app| {
             let base = app.path().app_cache_dir()?.join("previews");
             fs::create_dir_all(&base)?;

@@ -9,7 +9,7 @@ import { fileName, starter, type GraphNode, type Kind, type Project, type Settin
 import { randomPipeline, randomSeed } from './random-pipeline'
 
 const maxSeed = 4294967295
-const fitPadding = 0.16
+const fitPadding = 0.08
 type Snapshot<View> = { nodes: CanvasNode[]; edges: Edge[]; seed: string; viewport: Viewport; view: View }
 
 /** The editable project: graph, seed, file location and the random-pipeline undo stash. */
@@ -32,7 +32,7 @@ export function useProject<View>() {
   const selected = nodes.find(n => n.selected)?.data.entity
   const ids = new Set(nodes.map(n => n.id))
   const name = path ? fileName(path).replace(/\.overexposed\.json$|\.json$/i, '') : 'Untitled project'
-  const fit = () => requestAnimationFrame(() => { void fitView({ padding: fitPadding }) })
+  const fit = () => requestAnimationFrame(() => { void fitView({ padding: fitPadding, maxZoom: 1 }) })
 
   function updateNode(id: string, patch: (node: GraphNode) => Partial<GraphNode>) {
     setNodes(list => list.map(n => n.id === id ? { ...n, data: { entity: { ...n.data.entity, ...patch(n.data.entity) } } } : n))
@@ -71,7 +71,7 @@ export function useProject<View>() {
     },
     setSourcePath(clip: string) {
       if (source) updateNode(source.id, () => ({ path: clip }))
-      else setNodes(list => [...list, toNode({ id: crypto.randomUUID(), kind: 'source', x: 0, y: 170, path: clip })])
+      else setNodes(list => [...list, toNode({ id: crypto.randomUUID(), kind: 'source', x: 0, y: 176, path: clip })])
     },
     load(next: Project, target?: string) {
       setNodes(next.nodes.map(toNode))

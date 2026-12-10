@@ -2,9 +2,16 @@
 
 ## Unreleased
 
-- Moved node controls into popovers. Preview is the only docked panel.
-- Added HUD layer switches and widened the density range. Chroma Drift has signed offsets, edge handling, and channel swap.
-- Added Glitch Events to share a timing plan between Datamosh and Audio Glitch. Studio and Hyperopsia share the bitstream processing code.
+- Redesigned Studio as a desktop workstation. The workspace has a menu bar, toolbar, Node library, Monitor, Inspector, Timeline, and status bar. Panels resize and collapse, and the layout is saved.
+- Nodes show their settings, last still, measured render time, and state. Wires show their data type by colour and stroke pattern.
+- Node settings moved from popovers to Inspector. With nothing selected, Inspector shows the project seed, clip, preview settings, and what blocks rendering.
+- One **Render** button and F5 render what Monitor shows. A full-width bar shows render progress, and Esc cancels. The Timeline sets the preview range and steps through frames.
+- Added quick add: double-click the graph or press A, then type a node name.
+- Studio commands moved to the in-window menu bar, with ⌘N, ⌘O, ⌘S, ⌘L, and ⌘⇧E. Help › About lists the bundled credits.
+- Bundled IBM Plex Mono and Space Grotesk. Node names use sentence case.
+- The render worker reports the running node and the time each node takes.
+- Added HUD layer switches and widened the density range. Chroma drift has signed offsets, edge handling, and channel swap.
+- Added Glitch events to share a timing plan between Datamosh and Audio glitch. Studio and Hyperopsia share the bitstream processing code.
 - Made parameter types and random sampling ranges explicit in the shared catalog.
 
 ## 0.4.0 — 2026-12-10

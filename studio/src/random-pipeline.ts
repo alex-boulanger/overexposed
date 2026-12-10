@@ -46,9 +46,9 @@ export function randomPipeline(seed: number, path: GraphNode['path']): Project {
   chain.push('export')
 
   const nodes: GraphNode[] = [
-    { id: 'source', kind: 'source', x: 0, y: 170, path },
-    { id: analysis, kind: analysis, x: 235, y: 0, params: settings[analysis] },
-    ...chain.map((kind, index) => ({ id: kind, kind, x: (index + 1) * 235, y: 170, params: settings[kind] })),
+    { id: 'source', kind: 'source', x: 0, y: 192, path },
+    { id: analysis, kind: analysis, x: 240, y: 0, params: settings[analysis] },
+    ...chain.map((kind, index) => ({ id: kind, kind, x: (index + 1) * 240, y: 192, params: settings[kind] })),
   ]
   const edges: Wire[] = [
     { source: 'source', output: 'video', target: analysis, input: 'video' },

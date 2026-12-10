@@ -194,7 +194,7 @@ def test_shared_glitch_events_drive_video_and_audio(tmp_path, monkeypatch):
             ("sound", "audio", "export", "audio"),
         ]
     ]
-    with pytest.raises(ValueError, match="Connect either Signals or Events to Datamosh"):
+    with pytest.raises(ValueError, match="Connect either signals or events to Datamosh"):
         project.plan()
     project.edges = [edge for edge in project.edges if (edge.target, edge.input) != ("mosh", "signals")]
     project = Project.model_validate_json(project.model_dump_json())
@@ -260,8 +260,8 @@ def test_new_effects_on_video_and_audio_branches(tmp_path):
     render(Job(project=project, mode="preview", work=work, output=output),
            lambda stage, _: stages.append(stage))
     assert stages == [
-        "Preparing source", "Chroma Drift", "Generation Loss", "Frame Feedback", "Autophagia Wake",
-        "Video Mix", "Motion Analysis", "Audio Glitch", "Encoding MP4", "Done",
+        "Preparing source", "Chroma drift", "Generation loss", "Frame feedback", "Autophagia wake",
+        "Video mix", "Motion analysis", "Audio glitch", "Encoding MP4", "Done",
     ]
     clean, rate = read_wav(work / "0" / "audio.wav")
     glitched, out_rate = read_wav(work / "7" / "audio_glitch.wav")
@@ -361,8 +361,8 @@ def test_chroma_offsets_in_still_job(tmp_path):
 
 
 @pytest.mark.parametrize("target, stages", [
-    ("motion", ["Preparing source", "Motion Analysis"]),
-    ("audio", ["Preparing source", "Motion Analysis", "Audio Glitch"]),
+    ("motion", ["Preparing source", "Motion analysis"]),
+    ("audio", ["Preparing source", "Motion analysis", "Audio glitch"]),
     ("export", ["Preparing source", "Preparing export frame"]),
 ])
 def test_node_still_renders_its_dependencies(tmp_path, target, stages):
@@ -386,10 +386,14 @@ def test_node_still_renders_its_dependencies(tmp_path, target, stages):
         ],
     )
     output = tmp_path / "node.png"
-    progress = []
+    progress, timings = [], []
     render(Job(project=project, mode="still", node_id=target, duration=0.5, work=tmp_path / "work", output=output),
-           lambda stage, _: progress.append(stage))
+           lambda stage, _: progress.append(stage), lambda node, ms: timings.append((node, ms)))
     assert progress == [*stages, "Done"]
+    started = [node for node, ms in timings if ms is None]
+    finished = [node for node, ms in timings if ms is not None]
+    assert started == [*finished, None] and finished[-1] == target
+    assert all(ms >= 0 for _, ms in timings if ms is not None)
     image = cv2.imread(str(output))
     assert image.shape[:2] == (960 if target == "export" else 220, 540)
     assert image.std() > 0

@@ -1,60 +1,47 @@
-import { Background, Controls, ReactFlow, type Connection, type Edge, type EdgeChange, type NodeChange } from '@xyflow/react'
+import { Background, BackgroundVariant, Controls, ReactFlow, type Connection, type Edge, type EdgeChange, type NodeChange } from '@xyflow/react'
 import { nodeTypes } from './effect-node'
-import { canAdd, type CanvasNode } from './graph-ops'
-import { definition, type GraphNode, type Kind } from './project'
-import { RenderStatus } from './workspace'
-
-const kinds = Object.keys(definition) as Kind[]
+import type { CanvasNode } from './graph-ops'
+import { dragType } from './library'
+import { definition, type Kind } from './project'
 
 export function GraphPanel(props: {
   nodes: CanvasNode[]
   edges: Edge[]
+  running?: string
   fitPadding: number
-  busy: boolean
-  canRoute: boolean
-  canUndo: boolean
-  addNode: (kind: Kind) => void
-  route: (afterHud: boolean) => void
-  randomize: () => void
-  undo: () => void
+  drop: (kind: Kind, point: { x: number; y: number }) => void
+  quickAdd: (point: { x: number; y: number }) => void
   changeNodes: (changes: NodeChange<CanvasNode>[]) => void
   changeEdges: (changes: EdgeChange<Edge>[]) => void
   isValidConnection: (link: Connection | Edge) => boolean
   connect: (link: Connection) => void
-  closeSettings: () => void
 }) {
-  const present: GraphNode[] = props.nodes.map(n => n.data.entity)
-  return <section className="graph" aria-label="Pipeline">
-    <div className="graph-bar">
-      <div className="actions">
-        <select aria-label="Add node" value="" onChange={e => { if (e.target.value) props.addNode(e.target.value as Kind) }}>
-          <option value="" disabled>Add node</option>
-          {kinds.map(kind => <option value={kind} key={kind} disabled={!canAdd(present, kind)}>{definition[kind].label}</option>)}
-        </select>
-        <select aria-label="Rewire datamosh" title="Available on the starter video route" disabled={!props.canRoute} value=""
-          onChange={e => props.route(e.target.value === 'after')}>
-          <option value="" disabled>Route glitch</option>
-          <option value="before">Glitch before HUD</option>
-          <option value="after">Glitch after HUD</option>
-        </select>
-        <button onClick={props.randomize} disabled={props.busy}>Random pipeline</button>
-        <button onClick={props.undo} disabled={!props.canUndo || props.busy} aria-label="Undo random pipeline">Undo</button>
-      </div>
-    </div>
-    <div className="graph-canvas">
-      <ReactFlow nodes={props.nodes} edges={props.edges} nodeTypes={nodeTypes} colorMode="dark"
-        fitView fitViewOptions={{ padding: props.fitPadding }}
-        minZoom={0.25} maxZoom={2} deleteKeyCode={['Backspace', 'Delete']}
-        onNodesChange={props.changeNodes} onEdgesChange={props.changeEdges}
-        isValidConnection={props.isValidConnection} onConnect={props.connect}
-        onMoveStart={props.closeSettings}
-        defaultEdgeOptions={{ interactionWidth: 18 }}
-        proOptions={{ hideAttribution: true }}
-      >
-        <Background gap={24} size={1} color="#535359" />
-        <Controls showInteractive={false} />
-      </ReactFlow>
-      <RenderStatus onCanvas />
-    </div>
+  // Wires feeding the node in progress carry a moving dash.
+  const edges = props.running
+    ? props.edges.map(edge => edge.target === props.running ? { ...edge, className: `${edge.className} is-live` } : edge)
+    : props.edges
+  return <section className="graph" aria-label="Node graph"
+    onDragOver={event => { if (event.dataTransfer.types.includes(dragType)) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy' } }}
+    onDrop={event => {
+      const kind = event.dataTransfer.getData(dragType) as Kind
+      if (!Object.hasOwn(definition, kind)) return
+      event.preventDefault()
+      props.drop(kind, { x: event.clientX, y: event.clientY })
+    }}
+    onDoubleClick={event => {
+      if ((event.target as Element).classList.contains('react-flow__pane')) props.quickAdd({ x: event.clientX, y: event.clientY })
+    }}>
+    <ReactFlow nodes={props.nodes} edges={edges} nodeTypes={nodeTypes}
+      fitView fitViewOptions={{ padding: props.fitPadding, maxZoom: 1 }}
+      minZoom={0.25} maxZoom={2} zoomOnDoubleClick={false} deleteKeyCode={['Backspace', 'Delete']}
+      onNodesChange={props.changeNodes} onEdgesChange={props.changeEdges}
+      isValidConnection={props.isValidConnection} onConnect={props.connect}
+      defaultEdgeOptions={{ interactionWidth: 18 }} connectionLineStyle={{ strokeWidth: 2 }}
+      proOptions={{ hideAttribution: true }}
+    >
+      <Background variant={BackgroundVariant.Dots} gap={16} size={1.2} color="var(--grid-dot)" />
+      <Background id="major" variant={BackgroundVariant.Lines} gap={128} color="var(--grid-line)" />
+      <Controls showInteractive={false} />
+    </ReactFlow>
   </section>
 }

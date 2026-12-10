@@ -1,19 +1,19 @@
 {
   "source": {
-    "label": "Source", "description": "Local media",
+    "label": "Source", "category": "input", "description": "Local media",
     "inputs": {}, "outputs": {"video": "video", "audio": "audio"}
   },
   "motion": {
-    "label": "Motion Analysis", "description": "Measure motion for glitch nodes",
+    "label": "Motion analysis", "category": "motion", "description": "Measure motion for glitch nodes",
     "inputs": {"video": "video"}, "outputs": {"signals": "signals"}
   },
   "glitch_events": {
-    "label": "Glitch Events", "description": "Share glitch timing across branches",
+    "label": "Glitch events", "category": "motion", "description": "Share glitch timing across branches",
     "inputs": {"signals": "signals"}, "outputs": {"events": "events"},
     "settings": {"intensity": {"label": "Intensity", "type": "number", "default": 0.5, "min": 0, "max": 1, "step": 0.01, "unit": "%"}}
   },
   "hud": {
-    "label": "Hyperopsia HUD", "description": "Motion and image stats",
+    "label": "Hyperopsia HUD", "category": "vision", "description": "Motion and image stats",
     "inputs": {"video": "video"}, "outputs": {"overlay": "overlay", "signals": "signals"},
     "settings": {
       "layout": {"label": "Layout", "type": "choice", "default": "classic", "choices": {"classic": "Classic", "seeded": "Seeded", "motion": "Motion only"}, "random": ["seeded"]},
@@ -27,13 +27,13 @@
     }
   },
   "datamosh": {
-    "label": "Datamosh", "description": "Codec glitch",
+    "label": "Datamosh", "category": "mosh", "description": "Codec glitch",
     "inputs": {"video": "video", "signals": "signals", "events": "events"}, "outputs": {"video": "video"},
     "oneOfInputs": ["signals", "events"],
     "settings": {"intensity": {"label": "Intensity", "type": "number", "default": 0.5, "min": 0, "max": 1, "step": 0.01, "unit": "%", "random": {"min": 0.55, "max": 0.95}}}
   },
   "chroma": {
-    "label": "Chroma Drift", "description": "Shift colour planes",
+    "label": "Chroma drift", "category": "mosh", "description": "Shift colour planes",
     "inputs": {"video": "video"}, "outputs": {"video": "video"},
     "settings": {
       "mode": {"label": "Mode", "type": "choice", "default": "intensity", "choices": {"intensity": "Intensity", "offset": "Offset"}},
@@ -45,12 +45,12 @@
     }
   },
   "genloss": {
-    "label": "Generation Loss", "description": "Repeated lossy encoding",
+    "label": "Generation loss", "category": "mosh", "description": "Repeated lossy encoding",
     "inputs": {"video": "video"}, "outputs": {"video": "video"},
     "settings": {"passes": {"label": "Passes", "type": "integer", "default": 2, "min": 0, "max": 6, "step": 1, "random": {"min": 1, "max": 3}}}
   },
   "feedback": {
-    "label": "Frame Feedback", "description": "Feed the previous frame back in",
+    "label": "Frame feedback", "category": "mosh", "description": "Feed the previous frame back in",
     "inputs": {"video": "video"}, "outputs": {"video": "video"},
     "settings": {
       "amount": {"label": "Amount", "type": "number", "default": 0.55, "min": 0, "max": 0.95, "step": 0.01, "unit": "%", "random": {"min": 0.35, "max": 0.7}},
@@ -58,7 +58,7 @@
     }
   },
   "wake": {
-    "label": "Autophagia Wake", "description": "Moving forms leave exposed trails",
+    "label": "Autophagia wake", "category": "mosh", "description": "Moving forms leave exposed trails",
     "inputs": {"video": "video"}, "outputs": {"video": "video"},
     "settings": {
       "trail": {"label": "Trail", "type": "number", "default": 2.5, "min": 0.2, "max": 6, "step": 0.1, "unit": " s", "random": {"min": 0.8, "max": 3.2}},
@@ -66,22 +66,22 @@
     }
   },
   "mix": {
-    "label": "Video Mix", "description": "Blend two video branches",
+    "label": "Video mix", "category": "composite", "description": "Blend two video branches",
     "inputs": {"video": "video", "blend": "video"}, "outputs": {"video": "video"},
     "settings": {"amount": {"label": "Blend", "type": "number", "default": 0.5, "min": 0, "max": 1, "step": 0.01, "unit": "%", "random": {"min": 0.18, "max": 0.48}}}
   },
   "audio_glitch": {
-    "label": "Audio Glitch", "description": "Motion-driven bitcrush and stutter",
+    "label": "Audio glitch", "category": "audio", "description": "Motion-driven bitcrush and stutter",
     "inputs": {"audio": "audio", "signals": "signals", "events": "events"}, "outputs": {"audio": "audio"},
     "oneOfInputs": ["signals", "events"],
     "settings": {"intensity": {"label": "Intensity", "type": "number", "default": 0.5, "min": 0, "max": 1, "step": 0.01, "unit": "%"}}
   },
   "composite": {
-    "label": "Composite", "description": "Overlay on picture",
+    "label": "Composite", "category": "composite", "description": "Overlay on picture",
     "inputs": {"video": "video", "overlay": "overlay"}, "outputs": {"video": "video"}
   },
   "export": {
-    "label": "Export", "description": "H.264 MP4",
+    "label": "Export", "category": "output", "description": "H.264 MP4",
     "inputs": {"video": "video", "audio": "audio"}, "optional": ["audio"], "outputs": {}
   }
 }

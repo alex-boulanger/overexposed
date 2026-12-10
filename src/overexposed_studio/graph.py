@@ -77,7 +77,7 @@ class Project(Model):
             raise ValueError("Node IDs must be unique.")
         for kind in ("source", "export") if node_id is None else ("source",):
             if sum(node.kind == kind for node in self.nodes) != 1:
-                raise ValueError(f"Add exactly one {kind.title()} node.")
+                raise ValueError(f"Add exactly one {CATALOG[kind]['label'].lower()} node.")
 
         ports: dict[tuple[str, str], tuple[str, str]] = {}
         for edge in self.edges:
@@ -125,7 +125,7 @@ class Project(Model):
                 if name not in alternatives and name not in definition.get("optional", ()) and (node.id, name) not in ports:
                     raise ValueError(f"Connect {node.kind}.{name} before rendering.")
             if alternatives and sum((node.id, name) in ports for name in alternatives) != 1:
-                ports_label = " or ".join(name.title() for name in alternatives)
+                ports_label = " or ".join(alternatives)
                 raise ValueError(f"Connect either {ports_label} to {definition['label']} before rendering.")
         active = {node.id for node in render_order}
         return render_order, {target: source for target, source in ports.items() if target[0] in active}

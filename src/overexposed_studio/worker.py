@@ -31,7 +31,20 @@ def main() -> int:
             emit("result", **asdict(source_info(args.path)))
         else:
             job = Job.model_validate_json(sys.stdin.buffer.read())
-            render(job, lambda stage, fraction: emit("progress", stage=stage, fraction=fraction))
+            running: dict[str, str | None] = {"node": None}
+            timings: dict[str, float] = {}
+
+            def timing(node: str | None, ms: float | None) -> None:
+                if ms is None:
+                    running["node"] = node
+                else:
+                    timings[node] = round(ms, 1)
+
+            render(
+                job,
+                lambda stage, fraction: emit("progress", stage=stage, fraction=fraction, node=running["node"], timings=timings),
+                timing,
+            )
             emit("result", path=job.output)
         return 0
     except (MediaError, ValueError, OSError) as exc:

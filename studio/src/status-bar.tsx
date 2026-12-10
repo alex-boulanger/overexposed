@@ -1,19 +1,22 @@
 import type { Progress } from './use-render'
 
-export function StatusBar({ error, notice, job, progress, cancelling, cancel }: {
+/** App state only: what is happening, what the last render cost, how big the graph is. */
+export function StatusBar({ error, notice, progress, busy, cancelling, lastRender, counts }: {
   error: string
   notice: string
-  job?: string
   progress?: Progress
+  busy: boolean
   cancelling: boolean
-  cancel: () => void
+  lastRender?: number
+  counts: { nodes: number; wires: number }
 }) {
-  if (!error && !job && !notice) return null
-  return <div className={`render-status${error ? ' failure' : ''}`}>
-    <span role={error ? 'alert' : 'status'}>{error || (progress ? cancelling ? 'Cancelling render…' : progress.stage : notice)}</span>
-    {job && <div className="actions">
-      <progress value={progress?.fraction ?? 0} max={1} aria-label="Render progress" />
-      <button onClick={cancel} disabled={cancelling}>Cancel</button>
-    </div>}
-  </div>
+  const percent = progress ? ` ${Math.round(progress.fraction * 100)}%` : ''
+  const message = error || (busy ? (cancelling ? 'Cancelling render…' : `${progress?.stage ?? 'Rendering'}${percent}. Press Esc to cancel.`) : notice || 'Ready')
+  return <footer className="statusbar">
+    <div className={`status-cell status-message${error ? ' is-error' : busy ? ' is-busy' : ''}`} role={error ? 'alert' : 'status'}>
+      <span>{message}</span>
+    </div>
+    <div className="status-cell mono" title="Sum of node times in the last render">{lastRender === undefined ? 'Not rendered yet' : `Last render ${lastRender.toFixed(0)} ms`}</div>
+    <div className="status-cell mono">{counts.nodes} nodes, {counts.wires} wires</div>
+  </footer>
 }
