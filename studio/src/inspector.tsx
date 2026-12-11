@@ -1,32 +1,20 @@
-import type { Edge } from '@xyflow/react'
 import type { NodeRuntime } from './effect-node'
 import { NodeGlyph } from './icons'
-import type { Media } from './use-media'
 import {
-  categories, definition, fileName, formatSetting, settingValue, visibleSettings,
+  categories, definition, formatSetting, settingValue, visibleSettings,
   type GraphNode, type Setting, type SettingValue,
 } from './project'
 
-export function Inspector({ node, nodes, edges, runtime, update, media, pickClip, desktop, busy }: {
+export function Inspector({ node, runtime, update }: {
   node?: GraphNode
-  nodes: GraphNode[]
-  edges: Edge[]
   runtime?: NodeRuntime
   update: (node: GraphNode, key: string, value: SettingValue) => void
-  media?: Media
-  pickClip: () => void
-  desktop: boolean
-  busy: boolean
 }) {
   if (!node) return <div className="inspector-empty">Select a node to see its settings and connections.</div>
   const kind = definition[node.kind]
   const settings = visibleSettings(node)
   const layers = settings.filter(([, setting]) => setting.type === 'boolean' && setting.group === 'show')
   const rows = settings.filter(([, setting]) => !(setting.type === 'boolean' && setting.group === 'show'))
-  const labelOf = (id: string) => {
-    const other = nodes.find(n => n.id === id)
-    return other ? definition[other.kind].label : id
-  }
 
   function control([key, setting]: [string, Setting]) {
     const value = settingValue(node!, key, setting)
@@ -67,17 +55,7 @@ export function Inspector({ node, nodes, edges, runtime, update, media, pickClip
       {runtime && <span className="inspector-number">{String(runtime.number).padStart(3, '0')}</span>}
     </div>
 
-    {node.kind === 'source' && <fieldset className="group">
-      <legend>Clip</legend>
-      <p className="mono clip-path" title={node.path ?? undefined}>{node.path ? fileName(node.path) : 'No clip chosen'}</p>
-      {media && <table className="props mono"><tbody>
-        <tr><th>Frame</th><td>{media.width} × {media.height}</td></tr>
-        <tr><th>Rate</th><td>{Number(media.fps.toFixed(3))} fps</td></tr>
-        <tr><th>Length</th><td>{media.duration.toFixed(2)} s</td></tr>
-        <tr><th>Audio</th><td>{media.has_audio ? 'Yes' : 'None'}</td></tr>
-      </tbody></table>}
-      <button onClick={pickClip} disabled={!desktop || busy}>{node.path ? 'Relink clip…' : 'Choose clip…'}</button>
-    </fieldset>}
+    {node.kind === 'source' && <p className="inspector-note">Choose the clip and its preview range in the Source strip.</p>}
 
     {runtime?.locked
       ? <p className="inspector-note">{runtime.locked}</p>
@@ -90,26 +68,7 @@ export function Inspector({ node, nodes, edges, runtime, update, media, pickClip
         {layers.length > 0 && <fieldset className="layers"><legend>Show</legend>{layers.map(control)}</fieldset>}
       </fieldset>}
 
-    <fieldset className="group">
-      <legend>Connections</legend>
-      <table className="props mono"><tbody>
-        {Object.entries(kind.inputs).map(([port, type]) => {
-          const wire = edges.find(e => e.target === node.id && e.targetHandle === port)
-          return <tr key={`in-${port}`}>
-            <th><i className={`swatch type-${type}`} />{port}</th>
-            <td>{wire ? `← ${labelOf(wire.source)}.${wire.sourceHandle}` : <span className="is-dim">Not connected</span>}</td>
-          </tr>
-        })}
-        {Object.entries(kind.outputs).map(([port, type]) => {
-          const count = edges.filter(e => e.source === node.id && e.sourceHandle === port).length
-          return <tr key={`out-${port}`}>
-            <th><i className={`swatch type-${type}`} />{port}</th>
-            <td>{count ? `→ ${count} ${count === 1 ? 'input' : 'inputs'}` : <span className="is-dim">Not used</span>}</td>
-          </tr>
-        })}
-      </tbody></table>
-      {runtime && runtime.missing.length > 0 && <p className="inspector-note warn">Connect {runtime.missing.join(', ')} before rendering.</p>}
-    </fieldset>
+    {runtime && runtime.missing.length > 0 && <p className="inspector-note warn">Connect {runtime.missing.join(', ')} before rendering.</p>}
 
     <p className="inspector-meta mono">
       {categories[kind.category]}{runtime?.ms && `  ${runtime.ms.value.toFixed(1)} ms${runtime.ms.current ? '' : ' (before changes)'}`}
@@ -118,7 +77,7 @@ export function Inspector({ node, nodes, edges, runtime, update, media, pickClip
 }
 
 /** Shown when nothing is selected: the project's own settings and whether it can render. */
-export function ProjectInspector({ name, dirty, path, seed, setSeed, validSeed, newSeed, media, clip, range, fps, blockers }: {
+export function ProjectInspector({ name, dirty, path, seed, setSeed, validSeed, newSeed, blockers }: {
   name: string
   dirty: boolean
   path?: string
@@ -126,10 +85,6 @@ export function ProjectInspector({ name, dirty, path, seed, setSeed, validSeed, 
   setSeed: (seed: string) => void
   validSeed: boolean
   newSeed: () => void
-  media?: Media
-  clip?: string | null
-  range: { start: string; length: string }
-  fps?: number
   blockers: string[]
 }) {
   return <div className="inspector">
@@ -151,26 +106,6 @@ export function ProjectInspector({ name, dirty, path, seed, setSeed, validSeed, 
         </tr>
       </tbody></table>
       {!validSeed && <p className="inspector-note warn">Use a whole number from 0 to 4,294,967,295.</p>}
-    </fieldset>
-
-    <fieldset className="group">
-      <legend>Clip</legend>
-      <p className="mono clip-path" title={clip ?? undefined}>{clip ? fileName(clip) : 'No clip chosen'}</p>
-      {media && <table className="props mono"><tbody>
-        <tr><th>Frame</th><td>{media.width} × {media.height}</td></tr>
-        <tr><th>Rate</th><td>{Number(media.fps.toFixed(3))} fps</td></tr>
-        <tr><th>Length</th><td>{media.duration.toFixed(2)} s</td></tr>
-        <tr><th>Audio</th><td>{media.has_audio ? 'Yes' : 'None'}</td></tr>
-      </tbody></table>}
-    </fieldset>
-
-    <fieldset className="group">
-      <legend>Preview</legend>
-      <table className="props mono"><tbody>
-        <tr><th>Frame</th><td>540 × 960</td></tr>
-        <tr><th>Rate</th><td>{fps ? `${Number(fps.toFixed(3))} fps` : '—'}</td></tr>
-        <tr><th>Range</th><td>{range.start || '—'} s for {range.length || '—'} s</td></tr>
-      </tbody></table>
     </fieldset>
 
     <fieldset className="group">

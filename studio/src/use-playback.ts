@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-/** Shared transport for the monitor's video element, driven from the timeline. */
+/** Shared transport for the monitor's video element, driven from the transport under the picture. */
 export function usePlayback() {
   const [video, attach] = useState<HTMLVideoElement | null>(null)
   const [time, setTime] = useState(0)

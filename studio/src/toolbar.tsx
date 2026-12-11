@@ -16,6 +16,3 @@ export function Tool({ icon, label, onClick, disabled, pressed, shortcut }: {
 export function Toolbar({ children }: { children: ReactNode }) {
   return <div className="toolbar" role="toolbar" aria-label="Tools">{children}</div>
 }
-
-export const ToolGroup = ({ children, label }: { children: ReactNode; label: string }) =>
-  <div className="tool-group" role="group" aria-label={label}>{children}</div>

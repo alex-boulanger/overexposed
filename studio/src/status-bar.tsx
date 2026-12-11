@@ -1,17 +1,18 @@
 import type { Progress } from './use-render'
 
 /** App state only: what is happening, what the last render cost, how big the graph is. */
-export function StatusBar({ error, notice, progress, busy, cancelling, lastRender, counts }: {
+export function StatusBar({ error, notice, progress, busy, cancelling, runningLabel, lastRender, counts }: {
   error: string
   notice: string
   progress?: Progress
   busy: boolean
   cancelling: boolean
+  runningLabel?: string
   lastRender?: number
   counts: { nodes: number; wires: number }
 }) {
   const percent = progress ? ` ${Math.round(progress.fraction * 100)}%` : ''
-  const message = error || (busy ? (cancelling ? 'Cancelling render…' : `${progress?.stage ?? 'Rendering'}${percent}. Press Esc to cancel.`) : notice || 'Ready')
+  const message = error || (busy ? (cancelling ? 'Cancelling render…' : `${runningLabel ?? progress?.stage ?? 'Rendering'}${percent ? ` —${percent}` : ''}. Press Esc to cancel.`) : notice || 'Ready')
   return <footer className="statusbar">
     <div className={`status-cell status-message${error ? ' is-error' : busy ? ' is-busy' : ''}`} role={error ? 'alert' : 'status'}>
       <span>{message}</span>

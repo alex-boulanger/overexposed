@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { Icon } from './icons'
 
 const layoutKey = 'overexposed.layout'
-const defaults = { library: 208, side: 352, monitor: 448, libraryOpen: true, inspectorOpen: true, timelineOpen: true }
+const defaults = { library: 208, side: 352, monitor: 448, libraryOpen: true, inspectorOpen: true, sourceOpen: true }
 export type Layout = typeof defaults
 type Size = 'library' | 'side' | 'monitor'
 const limits: Record<Size, [number, number]> = { library: [176, 368], side: [288, 736], monitor: [192, 912] }
@@ -31,7 +31,7 @@ export function useLayout() {
   return {
     layout,
     resize: (key: Size, size: number) => setLayout(current => ({ ...current, [key]: Math.round(Math.min(limits[key][1], Math.max(limits[key][0], size))) })),
-    toggle: (key: 'libraryOpen' | 'inspectorOpen' | 'timelineOpen') => setLayout(current => ({ ...current, [key]: !current[key] })),
+    toggle: (key: 'libraryOpen' | 'inspectorOpen' | 'sourceOpen') => setLayout(current => ({ ...current, [key]: !current[key] })),
     reset: () => setLayout(defaults),
   }
 }
@@ -88,38 +88,37 @@ export function Panel({ title, open = true, toggle, actions, className = '', chi
   </section>
 }
 
-export function Shell({ control, menu, toolbar, library, graph, monitor, inspector, timeline, meter, status }: {
+export function Shell({ busy = false, control, menu, library, graph, monitor, inspector, source, meter, status }: {
+  busy?: boolean
   control: LayoutControl
   menu: ReactNode
-  toolbar: ReactNode
   library: ReactNode
   graph: ReactNode
   monitor: ReactNode
   inspector: ReactNode
-  timeline: ReactNode
+  source: ReactNode
   meter: ReactNode
   status: ReactNode
 }) {
   const { layout, resize, toggle } = control
-  return <div className="shell" style={{
+  return <div className={`shell${busy ? ' is-busy' : ''}`} style={{
     '--library': layout.libraryOpen ? `${layout.library}px` : '32px',
     '--side': `${layout.side}px`,
-    '--monitor': layout.inspectorOpen ? `${layout.monitor}px` : '1fr',
+    '--monitor': `${layout.monitor}px`,
   } as CSSProperties}>
     {menu}
-    {toolbar}
     <div className="workbench">
       <Panel title="Node library" className="library-panel" open={layout.libraryOpen} toggle={() => toggle('libraryOpen')}>{library}</Panel>
       {layout.libraryOpen ? <Splitter label="Resize node library" vertical size={layout.library} resize={size => resize('library', size)} /> : <div className="splitter-gap" />}
       {graph}
       <Splitter label="Resize side panels" vertical invert size={layout.side} resize={size => resize('side', size)} />
       <div className="side">
-        {monitor}
-        {layout.inspectorOpen && <Splitter label="Resize monitor" vertical={false} size={layout.monitor} resize={size => resize('monitor', size)} />}
         <Panel title="Inspector" className="inspector-panel" open={layout.inspectorOpen} toggle={() => toggle('inspectorOpen')}>{inspector}</Panel>
+        {layout.inspectorOpen && <Splitter label="Resize monitor" vertical={false} invert size={layout.monitor} resize={size => resize('monitor', size)} />}
+        {monitor}
       </div>
     </div>
-    <Panel title="Timeline" className="timeline-panel" open={layout.timelineOpen} toggle={() => toggle('timelineOpen')}>{timeline}</Panel>
+    <Panel title="Source" className="source-panel" open={layout.sourceOpen} toggle={() => toggle('sourceOpen')}>{source}</Panel>
     {meter}
     {status}
   </div>

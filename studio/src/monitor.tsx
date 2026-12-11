@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Playback } from './use-playback'
 import type { Preview } from './use-render'
 
@@ -8,44 +8,33 @@ export const formatTime = (seconds: number) => {
   return `${String(minutes).padStart(2, '0')}:${(whole - minutes * 60).toFixed(3).padStart(6, '0')}`
 }
 
-export function Monitor({ shown, still, title, stale, playback, fps, start, empty }: {
+export function Monitor({ shown, still, title, stale, playback, developing = false, empty }: {
   shown?: Preview
   still: boolean
   title: string
   stale: boolean
   playback: Playback
-  fps?: number
-  start: number
+  developing?: boolean
   empty: ReactNode
 }) {
-  const [stillSize, setStillSize] = useState<{ url: string; width: number; height: number }>()
-  const size = still ? (stillSize?.url === shown?.url ? stillSize : undefined) : playback.size
-  const frame = fps && !still ? Math.floor(playback.time * fps + 1e-6) : undefined
-  const frames = fps && playback.duration ? Math.max(1, Math.round(playback.duration * fps)) : undefined
+  // A result that has never been on screen arrives with a burn-in; switching back to an old one does not.
+  const seen = useRef(new Set<string>())
+  const [burn, setBurn] = useState<string>()
+  useEffect(() => {
+    if (!shown || seen.current.has(shown.url)) return
+    seen.current.add(shown.url)
+    setBurn(shown.url)
+  }, [shown])
   return <div className="monitor">
-    <div className="monitor-label">
-      <span>{title}</span>
-      {stale && <span className="flag-warn">Changed since render</span>}
-    </div>
-    <div className="monitor-screen">
+    <div className={`monitor-screen${developing ? ' is-developing' : ''}`}>
       {shown ? (still
-        ? <img key={shown.url} src={shown.url} alt={`${title} still`}
-          onLoad={event => setStillSize({ url: shown.url, width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })} />
+        ? <img key={shown.url} src={shown.url} alt={`${title} still`} />
         : <video key={shown.url} ref={playback.attach} src={shown.url} playsInline loop aria-label="Rendered preview"
           onClick={playback.toggle} />) :
-        <div className="monitor-empty">{empty}</div>}
-    </div>
-    <div className="monitor-readout">
-      <div className="readout-frame" aria-label="Frame">
-        <span className="display">{frame === undefined ? '----' : String(frame).padStart(4, '0')}</span>
-        <small className="mono">{frames ? `/ ${String(frames - 1).padStart(4, '0')}` : still ? 'Still' : ''}</small>
-      </div>
-      <dl className="readout-table mono">
-        <div><dt>Source time</dt><dd>{shown && !still ? formatTime(start + playback.time) : '—'}</dd></div>
-        <div><dt>Frame size</dt><dd>{size ? `${size.width} × ${size.height}` : '—'}</dd></div>
-        <div><dt>Rate</dt><dd>{fps ? `${Number(fps.toFixed(3))} fps` : '—'}</dd></div>
-        <div><dt>State</dt><dd>{!shown ? 'Empty' : still ? 'Still' : playback.playing ? 'Playing' : 'Paused'}</dd></div>
-      </dl>
+        empty && <div className="monitor-empty">{empty}</div>}
+      {developing && <div className={shown ? 'develop' : 'static'} aria-hidden />}
+      {stale && !developing && <span className="monitor-flag">Changed since render</span>}
+      {burn && burn === shown?.url && <div className="burn" key={burn} aria-hidden onAnimationEnd={() => setBurn(undefined)} />}
     </div>
   </div>
 }

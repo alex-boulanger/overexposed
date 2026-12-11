@@ -11,13 +11,21 @@ bun install --frozen-lockfile
 bun tauri dev
 ```
 
-Choose a clip from the clip field in the toolbar (⌘L). Add nodes from **Node library**, by double-clicking the graph, or by pressing **A** and typing a name. Select a node to edit it in **Inspector**. With nothing selected, Inspector shows the project: seed, clip, preview settings, and anything that blocks rendering. Use **Graph › Glitch before HUD** or **Glitch after HUD** on the starter graph or reconnect the wires. Select a video connection before adding a single-input video effect to insert it on that connection.
+Everything about the clip lives in the **Source** strip at the bottom. Its left side chooses the clip (⌘L), shows its size, rate, length, and audio, and sets the preview range on a ruler. Its right side sits directly under Monitor and is the player: it plays the result, shows the frame and source time, and holds **Render** and **Export**. Add nodes from **Node library**, by double-clicking the graph, or by pressing **A** and typing a name. Select a node to edit it in **Inspector**. With nothing selected, Inspector shows the project seed and anything that blocks rendering. Use **Graph › Glitch before HUD** or **Glitch after HUD** on the starter graph or reconnect the wires.
 
-Each node shows its settings, its last rendered still, and the time it took in the last render. Its footer reads **Ready**, **Running**, **Rendered**, **Changed**, **Unwired**, or **Failed**.
+Editing the graph:
 
-Drag the dividers to resize panels. Collapse Node library, Inspector, or Timeline from their title bars or the **View** menu. Studio remembers the layout across launches. **View › Reset layout** restores it.
+- **Insert on a wire:** hover a wire and click its **+**, or drop a node from Node library, or an unwired node from the canvas, onto it. Only nodes that pass the wire's type are offered.
+- **Add a connected node:** drag from a socket and let go on empty canvas. Quick add opens with the nodes that fit, already wired.
+- **Re-plug:** drag a wire's end to another socket, or onto empty canvas to unplug it. While you drag a wire, sockets that can take it light up.
+- **Delete (⌫)** reconnects the chain through the deleted node, port type by port type. **⌥⌫** leaves the gap.
+- **Undo (⌘Z)** and **Redo (⌘⇧Z)** cover every change to the graph, settings, seed, and clip.
 
-Use **Random pipeline** to replace the graph immediately with a new take using the same clip and clean source audio. **Undo** restores the previous graph and seed. **New seed** in the project Inspector changes the seed for the current graph.
+Each node shows up to two settings, its last rendered still, and the time it took in the last render. A footer appears when its state is **Running**, **Rendered**, **Changed**, **Unwired**, or **Failed**. Wires show their type: video is solid blue, audio is yellow dash-dot, overlay is solid teal, signals are dotted teal, and events are dashed pink. Crossing wires overprint like riso ink.
+
+Drag the dividers to resize panels. Collapse Node library, Inspector, or Source from their title bars or the **View** menu. Studio remembers the layout across launches. **View › Reset layout** restores it.
+
+**Add node**, **Random pipeline**, **Undo**, and **Redo** sit in the top-left corner of the graph. Use **Random pipeline** to replace the graph immediately with a new take using the same clip and clean source audio. **Undo** brings the previous graph and seed back. **New seed** in the project Inspector changes the seed for the current graph.
 
 - **Motion analysis** feeds measurements into Datamosh or Audio glitch. Hyperopsia HUD can still serve as the source of glitch signals.
 - **Hyperopsia HUD** has independent **Show** switches for Motion arrows, Stats, Histogram, and Ticker. A dash means Seeded chooses that layer. The layout places the panels. The signals output stays active at every switch setting.
@@ -27,7 +35,7 @@ Use **Random pipeline** to replace the graph immediately with a new take using t
 
 To share glitch timing, wire **Motion analysis** or **Hyperopsia HUD** into **Glitch events**, then wire its **events** output to both **Datamosh** and **Audio glitch**. Studio replaces the direct **signals** wire on each effect when you plug in **events**. Glitch events sets the shared timing and Datamosh intensity. Audio glitch retains its own bitcrush amount. Select Glitch events and show **Node** in Monitor to see planned drops and blooms.
 
-**Pipeline** previews up to five seconds of playback. Set the range on the Timeline ruler or with **Start** and **Length**, then press **F5** or **Render** in the toolbar. **Render** renders what Monitor shows: the pipeline, or the selected node as a still when the **Node** tab is active. Step through the result frame by frame from the Timeline. **Esc** cancels a render, and the bar above the status bar shows its progress. Video stills show the last frame of the range. Motion and audio show their traces over the range. Both previews start with fresh effect state.
+**Pipeline** previews up to five seconds of playback. On the Source ruler, drag the range to move it, drag its edges to trim it, or drag across the ruler to draw a new one. Arrow keys move it and Option-arrow keys change its length. Then press **F5** or **Render** in the Source strip. **Render** renders what Monitor shows: the pipeline, or the selected node as a still when the **Node** tab is active. Play or step through the result frame by frame from the Source strip. **Esc** cancels a render. The bar above the status bar splits into one segment per node in the job, numbered as on the canvas: finished nodes fill solid, the running one flickers. The clip and range are locked until the render ends, while the graph and Inspector stay editable. While a node renders, its icon animates and a scanline crosses its title. Monitor dims into a dither, or shows static, while its picture renders, and a new result briefly overexposes it. Turn on **Reduce motion** in macOS accessibility settings to skip these animations. Video stills show the last frame of the range. Motion and audio show their traces over the range. Both previews start with fresh effect state.
 
 Use the in-window **File** menu or ⌘N, ⌘O, ⌘S, and ⌘⇧E to start, open, save, or export a project. Export processes the entire clip. Projects store file references. When the source sits inside the project directory, keeping the files together preserves that link when moving the project.
 

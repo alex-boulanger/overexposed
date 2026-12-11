@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import {
-  canAdd, canRouteStarter, connect, entities, hasCycle, insertNode, isValidConnection, isVideoFilter, maxNodes,
-  reaches, routeStarter, sameWiring, toEdge, toNode, toWire, withoutNodes,
+  canAdd, canAttach, canRouteStarter, connect, entities, hasCycle, insertNode, isValidConnection, isVideoFilter, maxNodes,
+  reaches, removeNodes, routeStarter, sameWiring, splice, toEdge, toNode, toWire, withoutNodes,
 } from '../src/graph-ops'
 import { starter, type Wire } from '../src/project'
 
@@ -62,25 +62,63 @@ describe('adding nodes', () => {
     expect(canAdd(nodes, 'chroma')).toBe(true)
   })
 
-  test('video filters splice into the selected video wire', () => {
+  const wire = (source: string, target: string) => edges.find(e => e.source === source && e.target === target)!.id
+
+  test('a new node splices onto a wire of a type it passes through', () => {
     expect(isVideoFilter('chroma')).toBe(true)
-    expect(isVideoFilter('mix')).toBe(false)
-    const chosen = edges.map(e => ({ ...e, selected: e.source === 'datamosh' && e.target === 'composite' }))
-    const next = insertNode(canvas, chosen, 'chroma', { x: 1, y: 2 }, 'new')
+    const next = insertNode(canvas, edges, 'chroma', { x: 1, y: 2 }, 'new', { splice: wire('datamosh', 'composite') })
     expect(next.nodes.filter(n => n.selected).map(n => n.id)).toEqual(['new'])
     expect(into(next.edges, 'new')).toEqual(['datamosh'])
     expect(into(next.edges, 'composite')).toEqual(['new'])
+    const audio = insertNode(canvas, edges, 'audio_glitch', { x: 0, y: 0 }, 'new', { splice: wire('source', 'export') })
+    expect(into(audio.edges, 'export', 'audio')).toEqual(['new'])
   })
 
-  test('other nodes are added unwired', () => {
-    const chosen = edges.map(e => ({ ...e, selected: e.source === 'datamosh' }))
-    const next = insertNode(canvas, chosen, 'mix', { x: 0, y: 0 }, 'new')
-    expect(next.edges).toEqual(chosen)
+  test('a node that cannot pass the wire type is added unwired', () => {
+    expect(canAttach(nodes, edges, 'mix', { splice: wire('hud', 'composite') })).toBe(false)
+    const next = insertNode(canvas, edges, 'mix', { x: 0, y: 0 }, 'new', { splice: wire('hud', 'composite') })
+    expect(next.edges).toEqual(edges)
+  })
+
+  test('a node dropped from an output is fed by it', () => {
+    expect(canAttach(nodes, edges, 'chroma', { from: { node: 'datamosh', port: 'video' } })).toBe(true)
+    expect(canAttach(nodes, edges, 'chroma', { from: { node: 'source', port: 'audio' } })).toBe(false)
+    const next = insertNode(canvas, edges, 'chroma', { x: 0, y: 0 }, 'new', { from: { node: 'datamosh', port: 'video' } })
+    expect(into(next.edges, 'new')).toEqual(['datamosh'])
+    expect(into(next.edges, 'composite')).toEqual(['datamosh'])
+  })
+
+  test('a node dropped from an input feeds it, replacing the old wire', () => {
+    const next = insertNode(canvas, edges, 'chroma', { x: 0, y: 0 }, 'new', { to: { node: 'composite', port: 'video' } })
+    expect(into(next.edges, 'composite')).toEqual(['new'])
+    expect(into(next.edges, 'new')).toEqual([])
+  })
+
+  test('an existing unwired node splices only when it does not make a cycle', () => {
+    const extra = [...nodes, { id: 'loose', kind: 'chroma' as const, x: 0, y: 0 }]
+    expect(into(splice(extra, edges, 'loose', wire('composite', 'export'))!, 'export')).toEqual(['loose'])
+    expect(splice(extra, edges, 'loose', wire('hud', 'composite'))).toBeUndefined()
+    expect(splice(nodes, edges, 'composite', wire('datamosh', 'composite'))).toBeUndefined()
   })
 
   test('node limit', () => {
     const many = Array.from({ length: maxNodes }, (_, i) => toNode({ id: String(i), kind: 'chroma', x: 0, y: 0 }))
     expect(() => insertNode(many, [], 'chroma', { x: 0, y: 0 }, 'new')).toThrow()
+  })
+
+  test('deleting a node reconnects its chain by port type', () => {
+    const healed = removeNodes(nodes, edges, new Set(['datamosh']), true)
+    expect(into(healed, 'composite')).toEqual(['source'])
+    expect(healed.some(e => e.source === 'datamosh' || e.target === 'datamosh')).toBe(false)
+    const chain = removeNodes(nodes, edges, new Set(['datamosh', 'composite']), true)
+    expect(into(chain, 'export')).toEqual(['source'])
+    const hud = removeNodes(nodes, edges, new Set(['hud']), true)
+    expect(hud.some(e => e.source === 'hud' || e.target === 'hud')).toBe(false)
+    expect(hud.length).toBe(edges.length - 3)
+  })
+
+  test('deleting without healing leaves the gap', () => {
+    expect(into(removeNodes(nodes, edges, new Set(['datamosh']), false), 'composite')).toEqual([])
   })
 
   test('removing nodes removes their wires', () => {

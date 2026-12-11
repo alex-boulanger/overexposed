@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { Kind } from './project'
 // Fugue Icons by Yusuke Kamiyamane (CC BY 3.0). Imported one by one so only these ship in the bundle.
 import cameraPng from './assets/icons/camera.png'
@@ -13,6 +13,7 @@ import documentPlusPng from './assets/icons/document--plus.png'
 import filmArrowPng from './assets/icons/film--arrow.png'
 import folderOpenPng from './assets/icons/folder-open.png'
 import undoPng from './assets/icons/arrow-curve-180-left.png'
+import redoPng from './assets/icons/arrow-curve.png'
 import routePng from './assets/icons/arrow-switch.png'
 import fitPng from './assets/icons/magnifier-zoom-fit.png'
 import wandPng from './assets/icons/wand-magic.png'
@@ -22,7 +23,10 @@ import progressGif from './assets/icons/animated/ui-progress-bar-indeterminate.g
 import progressPng from './assets/icons/ui-progress-bar.png'
 
 /** 16×16 pixel pictograms drawn on the grid; ink is currentColor. */
-function Glyph({ children, size = 16, label }: { children: ReactNode; size?: number; label?: string }) {
+/** Icons are drawn on a 16 px grid and shown at their own size. */
+export const iconSize = 16
+
+function Glyph({ children, size = iconSize, label }: { children: ReactNode; size?: number; label?: string }) {
   return <svg className="glyph" width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges"
     role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}>{children}</svg>
 }
@@ -71,8 +75,62 @@ const nodeGlyphs: Record<Kind, ReactNode> = {
   export: boxes([[1, 1, 14, 14], [4, 1, 7, 5, paper], [8, 2, 2, 3], [3, 9, 10, 6, paper], [4, 11, 8, 1], [4, 13, 6, 1]]),
 }
 
-export function NodeGlyph({ kind, size }: { kind: Kind; size?: number }) {
-  return <Glyph size={size}>{nodeGlyphs[kind]}</Glyph>
+const dark = 'var(--gray-dark)'
+const mid = 'var(--gray-mid)'
+const turn = (angle: number, glyph: ReactNode) => <g transform={`rotate(${angle} 8 8)`}>{glyph}</g>
+
+/** Extra frames shown while the worker runs the node: each one acts out what the node does. */
+const runningFrames: Record<Kind, ReactNode[]> = {
+  source: [boxes([[1, 3, 14, 10], [3, 5, 4, 6, paper], [9, 5, 4, 6, paper],
+    [2, 6, 1, 1, paper], [2, 9, 1, 1, paper], [13, 6, 1, 1, paper], [13, 9, 1, 1, paper]])],
+  motion: [turn(90, nodeGlyphs.motion), turn(180, nodeGlyphs.motion), turn(270, nodeGlyphs.motion)],
+  glitch_events: [
+    boxes([[1, 14, 14, 1], [2, 6, 2, 8, pink], [5, 12, 1, 2], [7, 10, 1, 4], [9, 3, 2, 11, pink], [13, 11, 1, 3]]),
+    boxes([[1, 14, 14, 1], [3, 11, 1, 3], [5, 5, 2, 9, pink], [8, 12, 1, 2], [10, 9, 1, 5], [12, 2, 2, 12, pink]]),
+  ],
+  hud: [boxes([[1, 1, 4, 1], [1, 1, 1, 4], [11, 1, 4, 1], [14, 1, 1, 4], [1, 11, 1, 4], [1, 14, 4, 1], [14, 11, 1, 4], [11, 14, 4, 1],
+    [4, 6, 1, 6, cyan], [6, 9, 1, 3, cyan], [8, 5, 1, 7, cyan], [10, 3, 1, 9, cyan], [12, 8, 1, 4, cyan]])],
+  datamosh: [
+    boxes([[1, 1, 4, 4], [6, 1, 4, 4, pink], [11, 1, 4, 4], [3, 6, 7, 4, pink], [11, 6, 4, 4], [1, 11, 4, 4], [8, 11, 4, 4, pink]]),
+    boxes([[1, 1, 4, 4, pink], [6, 1, 4, 4], [9, 2, 6, 4, pink], [1, 6, 4, 4], [6, 6, 4, 4], [11, 11, 4, 4, pink], [1, 11, 4, 4]]),
+  ],
+  chroma: [
+    boxes([...frame(2, 2, 9, 9, cyan), ...frame(5, 5, 9, 9, pink), ...frame(3, 3, 9, 9)]),
+    boxes([...frame(3, 3, 9, 9, cyan), ...frame(4, 4, 9, 9, pink), ...frame(3, 3, 9, 9)]),
+  ],
+  genloss: [boxes([...frame(1, 1, 8, 8), [3, 3, 4, 4], ...frame(5, 5, 10, 10), [7, 7, 6, 6]])],
+  feedback: [
+    boxes([...frame(1, 1, 14, 14), ...frame(3, 3, 10, 10), ...frame(5, 5, 6, 6), [7, 7, 2, 2, pink]]),
+    boxes([...frame(1, 1, 14, 14), ...frame(2, 2, 12, 12), ...frame(4, 4, 8, 8), ...frame(6, 6, 4, 4, pink)]),
+  ],
+  wake: [
+    boxes([[7, 5, 5, 6], [4, 6, 2, 4, dark], [1, 7, 2, 2, mid]]),
+    boxes([[4, 5, 5, 6], [1, 6, 2, 4, dark], [12, 7, 2, 2, mid]]),
+  ],
+  mix: [boxes([...frame(1, 2, 9, 9), ...frame(6, 5, 9, 9), [6, 5, 4, 6, pink]])],
+  composite: [boxes([[1, 6, 11, 9], ...frame(4, 2, 11, 9, cyan), [6, 4, 2, 2, cyan], [10, 7, 3, 1, cyan]])],
+  audio_glitch: [
+    boxes([[1, 5, 2, 6], [3, 7, 2, 2], [5, 3, 2, 10, pink], [7, 6, 2, 4], [9, 2, 2, 12], [11, 5, 2, 6, pink], [13, 7, 2, 2]]),
+    boxes([[1, 6, 2, 4], [3, 2, 2, 12, pink], [5, 7, 2, 2], [7, 4, 2, 8], [9, 6, 2, 4], [11, 3, 2, 10], [13, 5, 2, 6, pink]]),
+  ],
+  export: [
+    boxes([[1, 1, 14, 14], [4, 1, 7, 5, paper], [8, 2, 2, 3], [3, 9, 10, 6, paper], [4, 11, 3, 1]]),
+    boxes([[1, 1, 14, 14], [4, 1, 7, 5, paper], [8, 2, 2, 3], [3, 9, 10, 6, paper], [4, 11, 8, 1], [4, 13, 2, 1]]),
+  ],
+}
+const frameMs = 160
+const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+
+export function NodeGlyph({ kind, size, running = false }: { kind: Kind; size?: number; running?: boolean }) {
+  const frames = [nodeGlyphs[kind], ...runningFrames[kind]]
+  const [index, setIndex] = useState(0)
+  useEffect(() => {
+    setIndex(0)
+    if (!running || reducedMotion()) return
+    const timer = setInterval(() => setIndex(current => (current + 1) % frames.length), frameMs)
+    return () => clearInterval(timer)
+  }, [running, frames.length])
+  return <Glyph size={size}>{frames[running ? index : 0]}</Glyph>
 }
 
 const uiGlyphs = {
@@ -81,6 +139,7 @@ const uiGlyphs = {
   save: boxes([[2, 2, 12, 12], [4, 2, 7, 4, paper], [8, 3, 2, 2], [4, 9, 8, 5, paper]]),
   export: boxes([...frame(1, 5, 10, 10), [8, 1, 7, 1], [14, 1, 1, 7], [12, 3, 1, 1], [11, 4, 1, 1], [10, 5, 1, 1], [9, 6, 1, 1], [8, 7, 1, 1], [7, 8, 1, 1]]),
   random: boxes([...frame(1, 1, 14, 14), [4, 4, 2, 2], [10, 4, 2, 2], [7, 7, 2, 2, pink], [4, 10, 2, 2], [10, 10, 2, 2]]),
+  redo: boxes([[10, 2, 1, 1], [11, 3, 1, 1], [12, 4, 1, 1], [13, 5, 1, 1], [12, 6, 1, 1], [11, 7, 1, 1], [10, 8, 1, 1], [4, 5, 9, 1], [3, 6, 1, 1], [2, 7, 1, 5], [3, 12, 1, 1], [4, 13, 6, 1]]),
   undo: boxes([[5, 2, 1, 1], [4, 3, 1, 1], [3, 4, 1, 1], [2, 5, 1, 1], [3, 6, 1, 1], [4, 7, 1, 1], [5, 8, 1, 1], [3, 5, 9, 1], [12, 6, 1, 1], [13, 7, 1, 5], [12, 12, 1, 1], [6, 13, 6, 1]]),
   render: boxes([[4, 2, 2, 12], [6, 3, 2, 10], [8, 4, 2, 8], [10, 6, 2, 4], [12, 7, 1, 2]]),
   still: boxes([[1, 4, 14, 10], [5, 2, 6, 2], [5, 6, 6, 6, paper], [7, 8, 2, 2], [12, 5, 2, 1, paper]]),
@@ -99,7 +158,7 @@ const uiGlyphs = {
 const bitmaps = {
   clip: filmPng, add: nodeInsertPng,
   new: documentPlusPng, open: folderOpenPng, save: diskPng, export: filmArrowPng,
-  random: wandPng, undo: undoPng, route: routePng, fit: fitPng,
+  random: wandPng, undo: undoPng, redo: redoPng, route: routePng, fit: fitPng,
   render: controlPng, still: cameraPng, stop: controlStopPng, pause: controlPausePng,
   first: controlSkipBackPng, previous: controlStepBackPng, next: controlStepPng,
 } satisfies Partial<Record<keyof typeof uiGlyphs, string>>
@@ -108,7 +167,7 @@ export type UiGlyph = keyof typeof uiGlyphs
 /** Bitmap where the icon library has one, otherwise the pixel pictogram. */
 export function Icon({ name, label }: { name: UiGlyph; label?: string }) {
   const bitmap = (bitmaps as Partial<Record<UiGlyph, string>>)[name]
-  if (bitmap) return <img className="bitmap" src={bitmap} width={16} height={16} alt={label ?? ''} draggable={false} />
+  if (bitmap) return <img className="bitmap" src={bitmap} width={iconSize} height={iconSize} alt={label ?? ''} draggable={false} />
   return <Glyph label={label}>{uiGlyphs[name]}</Glyph>
 }
 
