@@ -23,7 +23,7 @@ Editing the graph:
 
 Each node shows up to two settings, its last rendered still, and the time it took in the last render. A footer appears when its state is **Running**, **Rendered**, **Changed**, **Unwired**, or **Failed**. Wires show their type: video is solid blue, audio is yellow dash-dot, overlay is solid teal, signals are dotted teal, and events are dashed pink. Crossing wires overprint like riso ink.
 
-Drag the dividers to resize panels. Collapse Node library, Inspector, or Source from their title bars or the **View** menu. Studio remembers the layout across launches. **View › Reset layout** restores it.
+Monitor runs the full height of the workspace and shows a playable sample take before you choose a clip. Node library and Inspector share the left column. Drag the dividers to change the column widths. Collapse Node library, Inspector, or Source from their title bars or the **View** menu. Studio remembers the layout across launches. **View › Reset layout** restores it.
 
 **Add node**, **Random pipeline**, **Undo**, and **Redo** sit in the top-left corner of the graph. Use **Random pipeline** to replace the graph immediately with a new take using the same clip and clean source audio. **Undo** brings the previous graph and seed back. **New seed** in the project Inspector changes the seed for the current graph.
 

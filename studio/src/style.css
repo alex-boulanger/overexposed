@@ -224,6 +224,8 @@ input[type=range]:disabled::-webkit-slider-thumb { background: var(--gray-light)
 /* ── Shell ──────────────────────────────────────────────── */
 
 .shell {
+  --tools: min(var(--tools-width), 27vw);
+  --side: min(var(--monitor-width), 45vw);
   display: grid;
   grid-template-rows: var(--control) minmax(0, 1fr) auto var(--u) var(--control);
   width: 100vw;
@@ -232,20 +234,22 @@ input[type=range]:disabled::-webkit-slider-thumb { background: var(--gray-light)
 }
 .workbench {
   display: grid;
-  grid-template-columns: var(--library) var(--half) minmax(288px, 1fr) var(--half) var(--side);
+  grid-template-columns: var(--tools) var(--half) minmax(224px, 1fr) var(--half) var(--side);
   min-height: 0;
   padding: var(--quarter) var(--quarter) 0;
 }
-.side { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.side > .inspector-panel { flex: 1 1 0; }
-.side > .inspector-panel.is-collapsed { flex: none; }
-/* Monitor sits at the bottom of the side column, right on top of the Source strip that drives it */
-.side > .monitor-panel { flex: none; height: var(--monitor); }
-.side > .inspector-panel.is-collapsed ~ .monitor-panel { flex: 1 1 0; height: auto; }
-.splitter { background: var(--gray); touch-action: none; }
-.splitter-v, .shell.is-busy .splitter-v { cursor: var(--cursor-col); }
-.splitter-h { height: var(--half); }
-.splitter-h, .shell.is-busy .splitter-h { cursor: var(--cursor-row); }
+.tools { display: flex; flex-direction: column; gap: var(--quarter); min-width: 0; min-height: 0; }
+.tools > .panel { flex: 1 1 0; }
+.tools > .panel.is-collapsed { flex: none; }
+.tools.is-collapsed .panel-title {
+  flex-direction: column-reverse;
+  justify-content: start;
+  height: auto;
+  padding: var(--quarter) 0;
+}
+.tools.is-collapsed .panel-title h2 { writing-mode: vertical-rl; transform: rotate(180deg); }
+.tools.is-collapsed .title-button { margin: 0; }
+.splitter, .shell.is-busy .splitter { background: var(--gray); touch-action: none; cursor: var(--cursor-col); }
 .splitter:hover { background: repeating-conic-gradient(var(--gray) 0 25%, var(--gray-dark) 0 50%) 0 0 / 2px 2px; }
 
 /* Panels are windows: compact title, bevelled frame */
@@ -263,18 +267,13 @@ input[type=range]:disabled::-webkit-slider-thumb { background: var(--gray-light)
 }
 .panel:focus-within { position: relative; z-index: 2; box-shadow: var(--raised), 6px 6px 0 var(--ink); }
 .panel:focus-within > .panel-title, .quick-add .panel-title, .about .panel-title, .node.is-selected .node-title { background: var(--dither), var(--active); color: var(--white); }
-.panel-title h2 { font: 700 16px/var(--control) var(--font-display); letter-spacing: -0.01em; text-transform: lowercase; white-space: nowrap; text-shadow: var(--mis); }
-.panel:nth-of-type(2n) .panel-title h2 { text-shadow: -1px 1.5px 0 var(--riso-pink); }
-.panel:nth-of-type(3n) .panel-title h2 { text-shadow: 2px 0.5px 0 var(--riso-pink); }
+.panel-title h2 { font: 700 16px/var(--control) var(--font-display); letter-spacing: -0.01em; text-transform: lowercase; white-space: nowrap; }
 .title-button { display: grid; place-items: center; width: var(--u); height: 14px; margin-left: auto; color: var(--ink); }
 .title-button .glyph { width: 10px; height: 10px; }
 .title-button:active { padding: 1px 0 0 1px; }
 .tabs + .title-button { margin-left: var(--quarter); }
 .panel-body { flex: 1; min-height: 0; overflow: auto; }
 
-.library-panel.is-collapsed .panel-title { flex-direction: column-reverse; justify-content: start; height: 100%; padding: var(--quarter) 0; }
-.library-panel.is-collapsed .panel-title h2 { writing-mode: vertical-rl; transform: rotate(180deg); }
-.library-panel.is-collapsed .title-button { margin: 0; }
 .source-panel { margin: 0 var(--quarter); }
 
 /* ── Menu bar and toolbar ───────────────────────────────── */
@@ -524,6 +523,17 @@ input[type=range]:disabled::-webkit-slider-thumb { background: var(--gray-light)
 
 .monitor-panel .panel-body { overflow: hidden; }
 .monitor { display: grid; grid-template-rows: minmax(0, 1fr); height: 100%; padding: 2px; background: var(--ink); color: var(--phosphor); box-shadow: var(--sunken); }
+.monitor.has-sample { grid-template-rows: minmax(0, 1fr) auto; }
+.monitor-sample-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--half);
+  padding: var(--half);
+  border-top: 1px solid var(--gray-dark);
+}
+.monitor-sample-controls > span { margin-right: auto; }
+.monitor-sample-controls > button { color: var(--ink); }
 /* While its picture is being rendered, Monitor re-exposes: the old frame sinks into a coarse dither, or static when there is none */
 .monitor-screen.is-developing video, .monitor-screen.is-developing img { filter: grayscale(1) contrast(1.6) brightness(0.55); }
 .develop, .static { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
@@ -574,7 +584,7 @@ input[type=range]:disabled::-webkit-slider-thumb { background: var(--gray-light)
 
 .source-strip {
   display: grid;
-  /* The player column lines up with the side column above it, so Monitor and its controls read as one unit */
+  /* The player column lines up with the Monitor above it. */
   grid-template-columns: minmax(0, 1fr) calc(var(--side) - 6px);
   gap: var(--half);
   padding: var(--quarter) 2px var(--quarter) var(--quarter);
@@ -712,6 +722,5 @@ input[type=range]:disabled::-webkit-slider-thumb { background: var(--gray-light)
 }
 
 @media (max-width: 1024px) {
-  .workbench { grid-template-columns: var(--library) var(--half) minmax(224px, 1fr) var(--half) min(var(--side), 44vw); }
   .clip-chip { width: 176px; }
 }

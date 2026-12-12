@@ -19,7 +19,7 @@
       "minHeight": 670
     }],
     "security": {
-      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data: asset: http://asset.localhost; media-src asset: http://asset.localhost; style-src 'self' 'unsafe-inline'",
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data: asset: http://asset.localhost; media-src 'self' asset: http://asset.localhost; style-src 'self' 'unsafe-inline'",
       "assetProtocol": { "enable": true, "scope": ["$APPCACHE/previews/**/*.mp4", "$APPCACHE/previews/**/*.png"] }
     }
   },

@@ -2,10 +2,10 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { Icon } from './icons'
 
 const layoutKey = 'overexposed.layout'
-const defaults = { library: 208, side: 352, monitor: 448, libraryOpen: true, inspectorOpen: true, sourceOpen: true }
+const defaults = { library: 256, side: 416, libraryOpen: true, inspectorOpen: true, sourceOpen: true }
 export type Layout = typeof defaults
-type Size = 'library' | 'side' | 'monitor'
-const limits: Record<Size, [number, number]> = { library: [176, 368], side: [288, 736], monitor: [192, 912] }
+type Size = 'library' | 'side'
+const limits: Record<Size, [number, number]> = { library: [176, 368], side: [288, 736] }
 
 function restore(): Layout {
   try {
@@ -37,30 +37,28 @@ export function useLayout() {
 }
 export type LayoutControl = ReturnType<typeof useLayout>
 
-function Splitter({ label, vertical, size, resize, invert = false }: {
+function Splitter({ label, size, resize, invert = false }: {
   label: string
-  vertical: boolean
   size: number
   resize: (size: number) => void
   invert?: boolean
 }) {
   const origin = useRef<{ pointer: number; size: number }>(undefined)
   const sign = invert ? -1 : 1
-  return <div className={`splitter ${vertical ? 'splitter-v' : 'splitter-h'}`} role="separator" tabIndex={0}
-    aria-label={label} aria-orientation={vertical ? 'vertical' : 'horizontal'} aria-valuenow={size}
+  return <div className="splitter" role="separator" tabIndex={0}
+    aria-label={label} aria-orientation="vertical" aria-valuenow={size}
     onPointerDown={event => {
       event.currentTarget.setPointerCapture(event.pointerId)
-      origin.current = { pointer: vertical ? event.clientX : event.clientY, size }
+      origin.current = { pointer: event.clientX, size }
     }}
     onPointerMove={event => {
       if (!origin.current) return
-      const delta = (vertical ? event.clientX : event.clientY) - origin.current.pointer
+      const delta = event.clientX - origin.current.pointer
       resize(origin.current.size + sign * delta)
     }}
     onPointerUp={() => { origin.current = undefined }}
     onKeyDown={event => {
-      const keys = vertical ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown']
-      const index = keys.indexOf(event.key)
+      const index = ['ArrowLeft', 'ArrowRight'].indexOf(event.key)
       if (index < 0) return
       event.preventDefault()
       resize(size + sign * (index ? 1 : -1) * (event.shiftKey ? 64 : 16))
@@ -101,22 +99,21 @@ export function Shell({ busy = false, control, menu, library, graph, monitor, in
   status: ReactNode
 }) {
   const { layout, resize, toggle } = control
+  const toolsOpen = layout.libraryOpen || layout.inspectorOpen
   return <div className={`shell${busy ? ' is-busy' : ''}`} style={{
-    '--library': layout.libraryOpen ? `${layout.library}px` : '32px',
-    '--side': `${layout.side}px`,
-    '--monitor': `${layout.monitor}px`,
+    '--tools-width': toolsOpen ? `${layout.library}px` : '32px',
+    '--monitor-width': `${layout.side}px`,
   } as CSSProperties}>
     {menu}
     <div className="workbench">
-      <Panel title="Node library" className="library-panel" open={layout.libraryOpen} toggle={() => toggle('libraryOpen')}>{library}</Panel>
-      {layout.libraryOpen ? <Splitter label="Resize node library" vertical size={layout.library} resize={size => resize('library', size)} /> : <div className="splitter-gap" />}
-      {graph}
-      <Splitter label="Resize side panels" vertical invert size={layout.side} resize={size => resize('side', size)} />
-      <div className="side">
+      <div className={`tools${toolsOpen ? '' : ' is-collapsed'}`}>
+        <Panel title="Node library" className="library-panel" open={layout.libraryOpen} toggle={() => toggle('libraryOpen')}>{library}</Panel>
         <Panel title="Inspector" className="inspector-panel" open={layout.inspectorOpen} toggle={() => toggle('inspectorOpen')}>{inspector}</Panel>
-        {layout.inspectorOpen && <Splitter label="Resize monitor" vertical={false} invert size={layout.monitor} resize={size => resize('monitor', size)} />}
-        {monitor}
       </div>
+      {toolsOpen ? <Splitter label="Resize library and inspector" size={layout.library} resize={size => resize('library', size)} /> : <div />}
+      {graph}
+      <Splitter label="Resize monitor" invert size={layout.side} resize={size => resize('side', size)} />
+      {monitor}
     </div>
     <Panel title="Source" className="source-panel" open={layout.sourceOpen} toggle={() => toggle('sourceOpen')}>{source}</Panel>
     {meter}

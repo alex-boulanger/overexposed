@@ -339,7 +339,6 @@ function App() {
   const monitorTitle = previewMode === 'preview' ? 'Pipeline output'
     : previewNode ? `${definition[previewNode.kind].label} ${String(runtime.get(previewNode.id)?.number ?? 0).padStart(3, '0')}`
     : 'No node selected'
-  // With no clip the Source strip asks for one; Monitor stays dark instead of repeating it.
   const emptyMonitor = !clip ? undefined : <p>{
     previewMode === 'still' ? (selected ? 'Press F5 to render a still of this node.' : 'Select a node, then press F5 to render its still.')
     : 'Press F5 to render the preview range.'
@@ -371,6 +370,7 @@ function App() {
         <Monitor shown={shown} still={previewMode === 'still'} title={monitorTitle}
           stale={Boolean(shown && shown.key !== previewKey)} playback={playback}
           developing={developing}
+          sample={!clip && previewMode === 'preview' ? { chooseClip: () => void guarded(pickClip), canChoose: desktop && !busy } : undefined}
           empty={emptyMonitor} />
       </Panel>}
       inspector={selected
