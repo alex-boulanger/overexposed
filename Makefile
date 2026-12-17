@@ -1,4 +1,4 @@
-# Artefact: a lab on one Mac. Python worker and nodes (uv), Tauri + React app (bun).
+# Overexposed: a lab on one Mac. Python worker and nodes (uv), Tauri + React app (bun).
 
 # App version: VERSION is the single source of truth. A build of the exact tagged commit (vX.Y.Z, clean tree)
 # is just "X.Y.Z"; anything else carries the commit, e.g. "0.1.0+5c19d1f-dirty" (core/version.py, the same rule).
@@ -59,4 +59,4 @@ publish: release
 	@git ls-remote --exit-code --tags origin "refs/tags/v$(VERSION)" >/dev/null || { \
 	  echo "Push the tag first: git push origin v$(VERSION)" >&2; exit 1; }
 	$(MAKE) -s notes | gh release create "v$(VERSION)" --verify-tag \
-	  --title "Artefact $(VERSION)" --notes-file - $(if $(filter 0.%,$(VERSION)),--prerelease)
+	  --title "Overexposed $(VERSION)" --notes-file - $(if $(filter 0.%,$(VERSION)),--prerelease)

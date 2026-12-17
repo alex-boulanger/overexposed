@@ -1,10 +1,10 @@
-# Artefact: vision
+# Overexposed: vision
 
 > Draft, 2026-12-16. Read this first when you come back after a break.
 
 ## What it is
 
-Artefact is my personal lab for making images and videos out of footage. It turns captured reality into material and then breaks that material on purpose: Gaussian splats seen from where nobody filmed, datamosh, machine vision drawn over the picture, pixels sorted by motion.
+Overexposed is my personal lab for making images and videos out of footage. It turns captured reality into material and then breaks that material on purpose: Gaussian splats seen from where nobody filmed, datamosh, machine vision drawn over the picture, pixels sorted by motion.
 
 It is an instrument, not a product. There's one user (me), on one machine (MacBook M1 Max, 32 GB), offline.
 
@@ -42,7 +42,7 @@ footage ──▶ graph of nodes ──▶ renders (never overwritten)
 - **Audio.** There's no audio type and no audio nodes. Exports are silent, and sound gets added in another tool. (xenolalia, exovox and audio glitch stay in pivision.)
 - **Anything product-shaped**: installers, signing, notarization, onboarding, managed runtimes, support for other Macs, users or personas.
 - **Timeline editing beyond trimming a source.** Edit in Resolve.
-- **Being Blender, TouchDesigner or Photoshop.** Artefact makes the material they then use.
+- **Being Blender, TouchDesigner or Photoshop.** Overexposed makes the material they then use.
 
 ## Before adding something new
 

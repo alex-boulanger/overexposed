@@ -4,6 +4,7 @@ One line per change of direction, newest first. This is the "why is this here?" 
 
 ## Decisions
 
+- **2026-12-17**: The project is called **Overexposed** (repo `overexposed`); "Artefact" was the June PRD's name. First release, 0.1.0, versioned like petri: `VERSION`, `CHANGELOG.md`, `make release` / `make publish`.
 - **2026-12-17**: Core change: `core/lib/memo.py` remembers a model's answer per picture (keyed by its bytes) in cache/memo/. The eye (YOLOE), teleopsia's depth and palinopsia's Mirage go through it, so the next takes on a clip skip the analysis of its source frames: teleopsia 9.9 → 5.2 s, autophagia 14.3 → 10 s per 3 s draft after the first; renders are identical to the model's. paraphasia and palinopsia gain little (they mostly analyse pictures they made).
 - **2026-12-17**: The worker renders **3 drafts at once** (finals one at a time): 4 looks took 83 s one after the other, 36 s side by side on the M1 Max. Cache entries are written through a per-process temporary name so parallel renders can make the same entry.
 - **2026-12-17**: Core change: `core.lib.media.PEEK`, a hook every `read_frames` / `VideoWriter` frame goes through. The lab uses it to keep `<take>.peek.jpg` showing the frame being made (twice a second), so a render is visible while it builds.

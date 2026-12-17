@@ -39,57 +39,6 @@ wheels = [
 ]
 
 [[package]]
-name = "artefact"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "cactus-compute" },
-    { name = "lap" },
-    { name = "moderngl" },
-    { name = "numpy" },
-    { name = "onnxruntime" },
-    { name = "open-clip-torch" },
-    { name = "opencv-python" },
-    { name = "pillow" },
-    { name = "praat-parselmouth" },
-    { name = "pyyaml" },
-    { name = "rich" },
-    { name = "scipy" },
-    { name = "soundfile" },
-    { name = "typer" },
-    { name = "ultralytics" },
-    { name = "yt-dlp" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "cactus-compute", specifier = ">=4.3.1" },
-    { name = "lap", specifier = ">=0.5.14" },
-    { name = "moderngl", specifier = ">=5.13.0" },
-    { name = "numpy", specifier = ">=2.0" },
-    { name = "onnxruntime", specifier = ">=1.32.0" },
-    { name = "open-clip-torch", specifier = ">=4.2.2" },
-    { name = "opencv-python", specifier = ">=4.10" },
-    { name = "pillow", specifier = ">=10" },
-    { name = "praat-parselmouth", specifier = ">=0.4.7" },
-    { name = "pyyaml", specifier = ">=6.0" },
-    { name = "rich", specifier = ">=13.7" },
-    { name = "scipy", specifier = ">=1.18.1" },
-    { name = "soundfile", specifier = ">=0.14.0" },
-    { name = "typer", specifier = ">=0.12" },
-    { name = "ultralytics", specifier = ">=8.4.224" },
-    { name = "yt-dlp", specifier = ">=2026.11.23" },
-]
-
-[package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = ">=8.0" }]
-
-[[package]]
 name = "cactus-compute"
 version = "4.3.1"
 source = { registry = "https://pypi.org/simple" }
@@ -767,6 +716,57 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/b2/40/e8c3938d34f22e629a7c599482360b1cadebc22b3c5b25bbbdccded52624/opencv_python-5.1.0.95-cp37-abi3-win_amd64.whl", hash = "sha256:ab505983b1c1e21e89b5c43bf59cccc805b8aa7981f4385a17812efa63ceccb9", size = 47965460, upload-time = "2026-11-17T14:37:05.247Z" },
     { url = "https://files.pythonhosted.org/packages/fc/a2/4f404c12cdd3d3486f65dd69572a5336bea8bab96d6e1e475b40d5374bef/opencv_python-5.1.0.95-cp37-abi3-win_arm64.whl", hash = "sha256:1c6714e81ddae43726cfd438eb8ae025585f35852e71e9e474620c2eafed71be", size = 15819422, upload-time = "2026-11-17T14:37:01.093Z" },
 ]
+
+[[package]]
+name = "overexposed"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "cactus-compute" },
+    { name = "lap" },
+    { name = "moderngl" },
+    { name = "numpy" },
+    { name = "onnxruntime" },
+    { name = "open-clip-torch" },
+    { name = "opencv-python" },
+    { name = "pillow" },
+    { name = "praat-parselmouth" },
+    { name = "pyyaml" },
+    { name = "rich" },
+    { name = "scipy" },
+    { name = "soundfile" },
+    { name = "typer" },
+    { name = "ultralytics" },
+    { name = "yt-dlp" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "cactus-compute", specifier = ">=4.3.1" },
+    { name = "lap", specifier = ">=0.5.14" },
+    { name = "moderngl", specifier = ">=5.13.0" },
+    { name = "numpy", specifier = ">=2.0" },
+    { name = "onnxruntime", specifier = ">=1.32.0" },
+    { name = "open-clip-torch", specifier = ">=4.2.2" },
+    { name = "opencv-python", specifier = ">=4.10" },
+    { name = "pillow", specifier = ">=10" },
+    { name = "praat-parselmouth", specifier = ">=0.4.7" },
+    { name = "pyyaml", specifier = ">=6.0" },
+    { name = "rich", specifier = ">=13.7" },
+    { name = "scipy", specifier = ">=1.18.1" },
+    { name = "soundfile", specifier = ">=0.14.0" },
+    { name = "typer", specifier = ">=0.12" },
+    { name = "ultralytics", specifier = ">=8.4.224" },
+    { name = "yt-dlp", specifier = ">=2026.11.23" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=8.0" }]
 
 [[package]]
 name = "packaging"

@@ -1,4 +1,4 @@
-# Artefact
+# Overexposed
 
 A personal lab for making images and videos out of footage: splat photography, glitch, machine vision. Just me, on my Mac.
 

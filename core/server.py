@@ -333,7 +333,7 @@ def serve(port: int = 8765, follow_parent: bool = False) -> None:
     load()
     WORKER = Worker()
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    print(f"artefact worker on http://127.0.0.1:{port}  ·  {paths.HOME}", flush=True)
+    print(f"overexposed worker on http://127.0.0.1:{port}  ·  {paths.HOME}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

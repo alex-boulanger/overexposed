@@ -1,1 +1,1 @@
-"""Artefact core: paths, the node contract, chains, cache. It never imports a pack."""
+"""Overexposed core: paths, the node contract, chains, cache. It never imports a pack."""

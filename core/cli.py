@@ -21,7 +21,7 @@ from rich.table import Table
 from core import chain, lab, paths, sources
 from core.packs import load, nodes
 
-app = typer.Typer(add_completion=False, no_args_is_help=True, help="Artefact lab: footage in, broken pictures out.")
+app = typer.Typer(add_completion=False, no_args_is_help=True, help="Overexposed lab: footage in, broken pictures out.")
 
 
 def _show_version(on: bool) -> None:

@@ -1,6 +1,6 @@
 # Changelog
 
-Notable changes to Artefact. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). The current version is in [`VERSION`](VERSION). Why things are the way they are: [docs/journal.md](docs/journal.md).
+Notable changes to Overexposed. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). The current version is in [`VERSION`](VERSION). Why things are the way they are: [docs/journal.md](docs/journal.md).
 
 ## Unreleased
 
@@ -18,5 +18,6 @@ The first version: the visual tools of pivision, cut into nodes you can chain, a
 - Ten nodes in seven packs ([packs/README.md](packs/README.md)): `glitch` (datamosh, genloss, chroma, feedback), `hud`, the whole looks `autophagia` (and `wake` alone), `teleopsia`, `paraphasia` and `palinopsia`, and `harvest`, which cuts long videos into their best extracts. The looks' and hyperopsia's presets are chains.
 - `ovx`, the CLI that does everything the app does (`get`, `nodes`, `presets`, `run`, `propose`, `takes`, `keep`, `more`, `vary`, `final`, `cache`, `serve`).
 - The engine ([CORE.md](CORE.md)): chains of frame and clip nodes, frame nodes fused into one pass, every step cached by content, drafts at 540p and 12 fps, finals at 1080p and up to 30 fps, silent H.264 out. Everything lives in `~/Documents/overexposed/`; renders are never overwritten.
+- The MIT licence (Fira Code keeps its own, the SIL Open Font License).
 - Tests for the rules that keep it legible: the core never imports a pack, packs never import each other, every pack loads and has a `PACK.md`, presets are valid chains, caching, versions.
 - `make setup`, `make app`, `make test`, `make version`, `make release` and `make publish`; the version shows in the status line and in `ovx --version`, and every final render's recipe records it.

@@ -1,4 +1,4 @@
-# Artefact: core and pack contract
+# Overexposed: core and pack contract
 
 > 2026-12-16, updated 2026-12-17 with what was built. The core is the part that should still make sense in a year. Change it rarely, and note each change in [docs/journal.md](docs/journal.md).
 
@@ -122,4 +122,4 @@ Status lifecycle: `sketch` → `works` → `used in a piece` → (`dead`).
 1. ~~**Node graph vs recipes.**~~ Decided 2026-12-17: no node editor. A recipe is a chain of atomic nodes (a DAG underneath, a straight line for now), edited as a stack in the take inspector; the lab proposes chains and I choose.
 2. **Where splat rendering runs.** The viewfinder has to be interactive (Spark in the webview). Do final renders also run in the webview (offscreen plus ffmpeg), or in the worker, so the graph can render without the UI open?
 3. **Clip length and canvas.** Kept for now: a chain runs on at most 60 s, default canvas 9:16 (4:5, 1:1, 16:9 in the app).
-4. **Name.** "Artefact" comes from the June PRD.
+4. ~~**Name.**~~ Decided 2026-12-17: **Overexposed** ("Artefact" came from the June PRD).
