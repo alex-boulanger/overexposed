@@ -1,0 +1,9 @@
+# long wakes that burn, few words
+# from pivision's preset; its glitch_overlay is now a datamosh after the look
+chain:
+- node: autophagia/autophagia
+  params:
+    trail: [5, 9]
+    burn: [1.5, 3]
+    marks:
+      choice: [true, false]

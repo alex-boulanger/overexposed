@@ -1,0 +1,13 @@
+# little glitch, vidoe mostly viewable
+# from pivision's preset; its glitch_overlay is now a datamosh after the look
+chain:
+- node: paraphasia/paraphasia
+  params:
+    glitch_intensity: [0.05, 0.2]
+    burn: [0.1, 2.0]
+    words: [0.15, 0.9]
+    video: [0.7, 0.95]
+- node: glitch/datamosh
+  params:
+    intensity: [0.0, 0.2]
+    bytes: true

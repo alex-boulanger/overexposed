@@ -1,0 +1,14 @@
+# long ghosts, many blocks, the shape lagging behind
+# from pivision's preset; its glitch_overlay is now a datamosh after the look
+chain:
+- node: teleopsia/teleopsia
+  params:
+    angle: [10, 18]
+    trail: [3, 5]
+    exposure: [0.4, 0.8]
+    lag: [4, 10]
+    ghosts: both
+- node: glitch/datamosh
+  params:
+    intensity: [0.1, 0.25]
+    bytes: true

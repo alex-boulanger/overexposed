@@ -1,0 +1,12 @@
+# a small turn, short ghosts, no blocks: the cloud barely shows
+# from pivision's preset; its glitch_overlay is now a datamosh after the look
+chain:
+- node: teleopsia/teleopsia
+  params:
+    angle: [4, 8]
+    trail: [1, 2]
+    ghosts: fog
+- node: glitch/datamosh
+  params:
+    intensity: [0, 0.1]
+    bytes: true

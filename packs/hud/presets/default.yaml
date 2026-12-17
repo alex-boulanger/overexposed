@@ -1,0 +1,10 @@
+# hyperopsia's default: the picture broken under a clean HUD
+chain:
+- node: glitch/genloss
+  params: {passes: 2}
+- node: glitch/datamosh
+  params: {intensity: 0.5, bytes: true}
+- node: glitch/chroma
+  params: {intensity: 0.25}
+- node: hud/hud
+  params: {sees: everything}

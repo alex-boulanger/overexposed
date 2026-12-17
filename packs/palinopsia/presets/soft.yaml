@@ -1,0 +1,13 @@
+# one or two generations, slight misregistration, slow fade
+# from pivision's preset; its glitch_overlay is now a datamosh after the look
+chain:
+- node: palinopsia/palinopsia
+  params:
+    generations: [1, 2]
+    burn: [3, 6]
+    trail: [1, 6]
+    glitch_intensity: 0
+- node: glitch/datamosh
+  params:
+    intensity: [0, 0.1]
+    bytes: true

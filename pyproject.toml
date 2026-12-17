@@ -1,0 +1,39 @@
+[project]
+name = "artefact"
+version = "0.1.0"
+description = "A personal lab for making images and videos out of footage. One user, one Mac."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "numpy>=2.0",
+    "opencv-python>=4.10",
+    "pillow>=10",
+    "pyyaml>=6.0",
+    "rich>=13.7",
+    "typer>=0.12",
+    "scipy>=1.18.1",
+    "soundfile>=0.14.0",
+    "yt-dlp>=2026.11.23",
+    "onnxruntime>=1.32.0",
+    "ultralytics>=8.4.224",
+    "lap>=0.5.14",
+    "open-clip-torch>=4.2.2",
+    "moderngl>=5.13.0",
+    "cactus-compute>=4.3.1",
+    "praat-parselmouth>=0.4.7",
+]
+
+[project.scripts]
+ovx = "core.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["core", "packs"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

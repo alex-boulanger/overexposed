@@ -1,0 +1,12 @@
+# hyperopsia's maximal: feedback, heavy glitch, a HUD that sees too much
+chain:
+- node: glitch/feedback
+  params: {amount: 0.5, mode: zoom}
+- node: glitch/genloss
+  params: {passes: 3}
+- node: glitch/datamosh
+  params: {intensity: 0.8, bytes: true}
+- node: glitch/chroma
+  params: {intensity: 0.5}
+- node: hud/hud
+  params: {sees: everything, density: 1.6, hallucination: 0.5}

@@ -1,0 +1,15 @@
+# nothing decided: every look, every range (the seed draws it all)
+# from pivision's preset; its glitch_overlay is now a datamosh after the look
+chain:
+- node: teleopsia/teleopsia
+  params:
+    wild: true
+    angle: [4, 22]
+    trail: [1, 6]
+    exposure: [0.2, 1.2]
+    lag: [0, 12]
+    key: [0.4, 0.9]
+- node: glitch/datamosh
+  params:
+    intensity: [0, 0.3]
+    bytes: true

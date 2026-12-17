@@ -1,0 +1,7 @@
+# short wakes, the video stays itself
+# from pivision's preset; its glitch_overlay is now a datamosh after the look
+chain:
+- node: autophagia/autophagia
+  params:
+    trail: [1.5, 3]
+    burn: [3, 6]

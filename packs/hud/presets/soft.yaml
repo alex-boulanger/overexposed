@@ -1,0 +1,8 @@
+# hyperopsia's soft: a little glitch that comes and goes, a little feedback
+chain:
+- node: glitch/feedback
+  params: {amount: [0.0, 0.3]}
+- node: glitch/datamosh
+  params: {intensity: [0.05, 0.2], chaos: true}
+- node: hud/hud
+  params: {sees: objects}

@@ -1,0 +1,8 @@
+# deep: many readings of its own page, what is said again fades fast
+# from pivision's preset; its glitch_overlay is now a datamosh after the look
+chain:
+- node: palinopsia/palinopsia
+  params:
+    generations: [4, 6]
+    burn: [1, 2]
+    trail: [4, 8]

@@ -1,0 +1,14 @@
+# nothing decided
+# from pivision's preset; its glitch_overlay is now a datamosh after the look
+chain:
+- node: palinopsia/palinopsia
+  params:
+    generations: [1, 6]
+    rate: [2, 8]
+    burn: [0.5, 5]
+    trail: [1, 8]
+    glitch_intensity: [0, 0.2]
+- node: glitch/datamosh
+  params:
+    intensity: [0, 0.4]
+    bytes: true
